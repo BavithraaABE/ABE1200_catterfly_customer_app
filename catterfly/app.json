@@ -1,0 +1,57 @@
+{
+  "expo": {
+    "name": "Catterfly",
+    "slug": "catterfly",
+    "scheme": "catterfly",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.catterfly.app"
+    },
+    "android": {
+      "package": "com.catterfly.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#3b0a45",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-video",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#3b0a45"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Catterfly needs access to your photos so you can upload a reference design or set your profile photo.",
+          "cameraPermission": "Catterfly needs camera access so you can photograph a reference design."
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Catterfly needs access to save your generated look photos to your gallery.",
+          "savePhotosPermission": "Catterfly needs access to save your generated look photos to your gallery."
+        }
+      ],
+      "expo-asset",
+      "expo-sharing",
+      "expo-font",
+      "expo-status-bar"
+    ]
+  }
+}
