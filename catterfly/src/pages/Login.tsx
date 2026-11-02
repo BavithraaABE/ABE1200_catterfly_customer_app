@@ -10,7 +10,7 @@ import { FlutterButterfly, GemDiamond, GoldFlourish, TinyButterfly } from '../co
 import { Animated } from 'react-native';
 import { useNavigate } from '../nav/router';
 import { useAuth } from '../contexts/AuthContext';
-import { useLanguage } from '../contexts/LanguageContext';
+import { LANGUAGES, useLanguage } from '../contexts/LanguageContext';
 import { C, fontFor, shadow } from '../theme';
 
 const RICH_GOLD = '#D4AF37';
@@ -32,7 +32,7 @@ function InputRow({
   autoCapitalize?: 'words' | 'none';
 }) {
   const [focus, setFocus] = useState(false);
-  const ref = useRef<TextInput>(null);
+  const ref = useRef<React.ComponentRef<typeof TextInput>>(null);
   return (
     <Pressable
       onPress={() => ref.current?.focus()}
@@ -74,6 +74,41 @@ function Diamond({ color, size, delay = 0, style }: { color: string; size: numbe
     <Twinkle duration={3200} delay={delay} min={0.25} style={[{ position: 'absolute' }, style]}>
       <GemDiamond color={color} size={size} />
     </Twinkle>
+  );
+}
+
+/** Pill toggle (English | தமிழ்) shown at the bottom of the login sheet. Choice is persisted by LanguageProvider. */
+function LanguageToggle() {
+  const { language, setLanguage } = useLanguage();
+  return (
+    <View
+      style={{
+        alignSelf: 'center',
+        flexDirection: 'row',
+        padding: 3,
+        borderRadius: 999,
+        borderWidth: 1,
+        borderColor: gold(0.55),
+        backgroundColor: 'rgba(38,5,48,0.06)',
+      }}
+    >
+      {LANGUAGES.map(({ code, nativeLabel }) => {
+        const active = language === code;
+        return (
+          <Pressable
+            key={code}
+            onPress={() => setLanguage(code)}
+            accessibilityRole="button"
+            accessibilityLabel={nativeLabel}
+            accessibilityState={{ selected: active }}
+            hitSlop={6}
+            style={{ paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999, backgroundColor: active ? RICH_GOLD : 'transparent' }}
+          >
+            <Txt style={{ fontSize: 13, fontWeight: '700', color: active ? C.royalDark : C.royal }}>{nativeLabel}</Txt>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 
@@ -248,6 +283,10 @@ export default function Login() {
                 {t('loginTermsPrefix')} <Txt style={{ fontSize: 11, fontWeight: '700', color: C.royal }}>{t('loginTerms')}</Txt> &{' '}
                 <Txt style={{ fontSize: 11, fontWeight: '700', color: C.royal }}>{t('loginPrivacyPolicy')}</Txt>
               </Txt>
+            </Rise>
+
+            <Rise delay={480} style={{ marginTop: 24 }}>
+              <LanguageToggle />
             </Rise>
           </View>
         </View>
