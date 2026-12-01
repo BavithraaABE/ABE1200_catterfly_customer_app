@@ -1,10 +1,23 @@
 // LOCATION: src/pages/BookMeasurement.tsx   (REPLACE the existing file)
-import React, { useMemo, useState } from 'react';
+// CHANGE (Representative Booking requirements check): everything else already existed (serviceability gate, date + slot pick,
+//         confirm, booking tagged with user.customerId, Representative-measurement sync in MeasurementContext). What was MISSING:
+//         the dates / time slots were not real availability. Now only AVAILABLE dates (inside a 30-day window) and AVAILABLE
+//         time slots are selectable — past dates, past slots today, and slots the customer already holds are disabled, and the
+//         list can come from the Representative/Admin API (AVAILABILITY_API_URL below). Booking is also blocked without a Customer ID.
+// CHANGE: Representative booking is blocked here too, whichever screen the customer came from (drawer, appointments sheet,
+//         checkout, preferences…). Not checked -> location check first. Unsupported PIN / no NDA -> the "unavailable" message with
+//         Self Measurement + Video Call only. The visit address PIN must also be supported (validated silently — no Check Availability button on this page).
+import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
+import { ServiceabilityCheck } from '../components/ServiceabilityCheck';
+import { RepresentativeUnavailable } from '../components/RepresentativeUnavailable';
+import { useServiceability } from '../contexts/ServiceabilityContext';
+import { useCart } from '../contexts/CartContext';
 import { Page } from '../components/layout';
 import { AddressForm, useAddressForm } from '../components/AddressForm'; // NEW (structured address + serviceability)
 import { AppointmentFeeCard, APPOINTMENT_FEES, useAppointmentText } from '../components/AppointmentPayment'; // NEW (payment)
 import { useMeasurement } from '../contexts/MeasurementContext';
+import { useUser } from '../contexts/UserContext';
 import { usePayment } from '../contexts/PaymentContext'; // NEW (payment)
 import { useLanguage } from '../contexts/LanguageContext';
 import { useNavigate } from '../nav/router';
@@ -13,6 +26,32 @@ import { Button, Txt } from '../ui';
 
 const slots = ['9:00 AM - 11:00 AM', '11:00 AM - 1:00 PM', '2:00 PM - 4:00 PM', '4:00 PM - 6:00 PM'];
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+
+/** How far ahead a Representative visit can be booked. */
+const BOOKING_WINDOW_DAYS = 30;
+/** >>> Representative/Admin API base URL (leave '' until ready — the page then uses the built-in slot list above) <<<
+ *  GET `${AVAILABILITY_API_URL}/representative-availability?pincode=XXXXXX`
+ *    -> { "dates": { "2026-12-05": ["9:00 AM - 11:00 AM", "2:00 PM - 4:00 PM"], "2026-12-06": [] } }
+ *  Keys are local YYYY-MM-DD; values are the slots still free (labels must match `slots`). A date that is missing or empty is not bookable. */
+const AVAILABILITY_API_URL = '';
+
+function dateKey(d: Date) {
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${m}-${day}`;
+}
+/** Start of a slot label such as "2:00 PM - 4:00 PM", in minutes from midnight. */
+function slotStartMinutes(slot: string) {
+  const m = /^(\d{1,2}):(\d{2})\s*(AM|PM)/i.exec(slot);
+  if (!m) return 0;
+  let h = Number(m[1]) % 12;
+  if (m[3].toUpperCase() === 'PM') h += 12;
+  return h * 60 + Number(m[2]);
+}
+/** Same label BookMeasurement saves into Booking.date — used to spot a slot the customer already holds. */
+function bookingDateLabel(d: Date) {
+  return d.toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
+}
 
 function startOfDay(d: Date) {
   const nd = new Date(d);
@@ -48,34 +87,86 @@ function StepLabel({ n, label }: { n: number; label: string }) {
 
 export default function BookMeasurement() {
   const navigate = useNavigate();
-  const { bookAppointment } = useMeasurement();
+  const { bookAppointment, bookings } = useMeasurement();
+  const { serviceChecked, representativeAvailable, isRepresentativePin, pincode: deliveryPin } = useServiceability();
+  const { selectedDesign } = useCart();
+  const [recheck, setRecheck] = useState(false);
+  const { user } = useUser();
   const { t } = useLanguage();
   const { payNow, processing } = usePayment(); // NEW (payment)
   const pay = useAppointmentText(); // NEW (payment)
   const fee = APPOINTMENT_FEES.inPerson; // NEW (payment)
   const today = useMemo(() => startOfDay(new Date()), []);
   const [clientName, setClientName] = useState('');
-  // allowUnverified: the customer is never blocked by the availability check; the admin panel approves the address after the request
-  const addressForm = useAddressForm({}, { allowUnverified: true });
+  // No "Check Availability" button here — the location was already checked before this page opened. The PIN is pre-filled
+  // from that check and validated against the service areas locally (visitPinOk below).
+  const addressForm = useAddressForm({ pincode: deliveryPin }, { hideCheck: true });
   const [visibleMonth, setVisibleMonth] = useState(new Date(today.getFullYear(), today.getMonth(), 1));
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
+  const [remoteAvail, setRemoteAvail] = useState<Record<string, string[]> | null>(null); // null = no API -> built-in slots
+
+  const lastBookable = useMemo(() => {
+    const d = new Date(today);
+    d.setDate(d.getDate() + BOOKING_WINDOW_DAYS);
+    return d;
+  }, [today]);
+
+  // Pull live availability for the visit area from the Representative/Admin API (if configured).
+  const availPin = addressForm.fields.pincode.length === 6 ? addressForm.fields.pincode : deliveryPin;
+  useEffect(() => {
+    if (!AVAILABILITY_API_URL || !availPin) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`${AVAILABILITY_API_URL}/representative-availability?pincode=${encodeURIComponent(availPin)}`, { headers: { Accept: 'application/json' } });
+        if (!res.ok) return;
+        const json = await res.json();
+        if (!cancelled && json?.dates && typeof json.dates === 'object') setRemoteAvail(json.dates as Record<string, string[]>);
+      } catch {
+        // offline — keep the built-in slot list
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [availPin]);
+
+  /** Slots that can still be booked on a date: not in the past, offered by the API (if any), not already held by this customer. */
+  const availableSlotsFor = (d: Date): string[] => {
+    if (startOfDay(d) < today || startOfDay(d) > lastBookable) return [];
+    const offered = remoteAvail ? (remoteAvail[dateKey(d)] ?? []) : slots;
+    const now = new Date();
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    const label = bookingDateLabel(d);
+    const held = new Set(bookings.filter((b) => b.mode !== 'video' && b.status !== 'rejected' && b.date === label).map((b) => b.timeSlot));
+    return slots.filter((s) => offered.includes(s) && !held.has(s) && !(isSameDay(d, today) && slotStartMinutes(s) <= nowMin));
+  };
+  const isDateAvailable = (d: Date) => availableSlotsFor(d).length > 0;
+  const availableSlots = selectedDate ? availableSlotsFor(selectedDate) : [];
+
+  // a slot picked earlier may stop being available when the date or availability changes
+  useEffect(() => {
+    if (selectedSlot && !availableSlots.includes(selectedSlot)) setSelectedSlot(null);
+  }, [selectedDate, remoteAvail, bookings]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const prevMonthDisabled = visibleMonth <= new Date(today.getFullYear(), today.getMonth(), 1);
+  const nextMonthDisabled = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth() + 1, 1) > lastBookable;
 
   const nameError = touched && clientName.trim().length < 2;
   const address = addressForm.fullAddress;
-  // the address only has to be complete. Whether we can visit it is approved in the admin panel, not here.
-  const canConfirm = clientName.trim().length >= 2 && addressForm.canSubmit && !!selectedDate && !!selectedSlot;
+  // the visit address must be complete, pass the serviceability check AND be in an area with a Representative (NDA agreed)
+  const visitPinOk = isRepresentativePin(addressForm.fields.pincode);
+  const canConfirm = !!user.customerId && representativeAvailable && visitPinOk && clientName.trim().length >= 2 && addressForm.canSubmit && !!selectedDate && !!selectedSlot && availableSlots.includes(selectedSlot);
   const monthCells = useMemo(() => buildMonthGrid(visibleMonth), [visibleMonth]);
   const monthLabel = visibleMonth.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
-  const isPastDate = (d: Date) => startOfDay(d) < today;
   const formattedSelectedDate = selectedDate ? selectedDate.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) : null;
 
   // CHANGED: the appointment is booked only AFTER the payment succeeds.
   const confirm = () => {
     setTouched(true);
-    if (!canConfirm || !selectedDate || !selectedSlot || processing) return;
+    if (!representativeAvailable || !visitPinOk || !canConfirm || !selectedDate || !selectedSlot || processing) return; // re-checked on submit
     const booking = {
+      customerId: user.customerId,
       clientName: clientName.trim(),
       date: selectedDate.toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' }),
       timeSlot: selectedSlot,
@@ -100,6 +191,32 @@ export default function BookMeasurement() {
       navigate('/appointment-confirmed', { replace: true, state: { id } });
     });
   };
+
+  // Mandatory: no Representative booking without a serviceable location + agreed NDA — whichever screen the customer came from.
+  if (!representativeAvailable) {
+    const goSelf = () => navigate('/self-measurement', selectedDesign ? { state: { forOrder: true } } : undefined);
+    const goVideo = () => navigate('/video-call-measurement', selectedDesign ? { state: { forOrder: true } } : undefined);
+    return (
+      <Page title={t('bookMeasurementTitle')} contentStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 32 }}>
+        {serviceChecked && !recheck ? (
+          <View style={{ gap: 12 }}>
+            <RepresentativeUnavailable />
+            <Button fullWidth onPress={goSelf}>Self Measurement</Button>
+            <Button fullWidth variant="outline" onPress={goVideo}>Video Call Assistance</Button>
+            <Pressable onPress={() => setRecheck(true)} hitSlop={8} style={{ alignItems: 'center', marginTop: 4 }}>
+              <Txt style={{ fontSize: 12, fontWeight: '700', color: C.goldDark }}>Check a different location</Txt>
+            </Pressable>
+          </View>
+        ) : (
+          <View>
+            <Txt display style={{ fontSize: 18, fontWeight: '700', color: C.royal }}>{t('serviceabilityHeading')}</Txt>
+            <Txt style={{ fontSize: 12.5, color: ink(0.55), lineHeight: 18, marginTop: 6, marginBottom: 20 }}>Confirm your delivery location to see if a CATTERFLY Representative can visit you.</Txt>
+          </View>
+        )}
+        {(!serviceChecked || recheck) && <ServiceabilityCheck />}
+      </Page>
+    );
+  }
 
   return (
     <Page
@@ -129,12 +246,12 @@ export default function BookMeasurement() {
         <StepLabel n={2} label={t('bookMeasurementSelectDate')} />
         <View style={{ borderRadius: 16, borderWidth: 1, borderColor: roy(0.1), backgroundColor: '#fff', paddingHorizontal: 12, paddingVertical: 12 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, paddingHorizontal: 4 }}>
-            <Pressable onPress={() => setVisibleMonth((m) => new Date(m.getFullYear(), m.getMonth() - 1, 1))} style={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}>
-              <Txt style={{ fontSize: 18, color: ink(0.6) }}>‹</Txt>
+            <Pressable disabled={prevMonthDisabled} onPress={() => setVisibleMonth((m) => new Date(m.getFullYear(), m.getMonth() - 1, 1))} style={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}>
+              <Txt style={{ fontSize: 18, color: prevMonthDisabled ? ink(0.2) : ink(0.6) }}>‹</Txt>
             </Pressable>
             <Txt style={{ fontSize: 14, fontWeight: '600' }}>{monthLabel}</Txt>
-            <Pressable onPress={() => setVisibleMonth((m) => new Date(m.getFullYear(), m.getMonth() + 1, 1))} style={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}>
-              <Txt style={{ fontSize: 18, color: ink(0.6) }}>›</Txt>
+            <Pressable disabled={nextMonthDisabled} onPress={() => setVisibleMonth((m) => new Date(m.getFullYear(), m.getMonth() + 1, 1))} style={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}>
+              <Txt style={{ fontSize: 18, color: nextMonthDisabled ? ink(0.2) : ink(0.6) }}>›</Txt>
             </Pressable>
           </View>
           <View style={{ flexDirection: 'row', marginBottom: 4 }}>
@@ -145,7 +262,7 @@ export default function BookMeasurement() {
           <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
             {monthCells.map((cellDate, i) => {
               if (!cellDate) return <View key={`empty-${i}`} style={{ width: `${100 / 7}%`, height: 36 }} />;
-              const disabled = isPastDate(cellDate);
+              const disabled = !isDateAvailable(cellDate); // past, outside the window, or no free slot
               const selected = !!(selectedDate && isSameDay(cellDate, selectedDate));
               const isToday = isSameDay(cellDate, today);
               return (
@@ -175,25 +292,40 @@ export default function BookMeasurement() {
 
       <View style={{ marginTop: 28 }}>
         <StepLabel n={3} label={t('bookMeasurementSelectTimeSlot')} />
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-          {slots.map((slot) => {
-            const active = selectedSlot === slot;
-            return (
-              <Pressable
-                key={slot}
-                onPress={() => setSelectedSlot(slot)}
-                style={[{ width: '47%', borderRadius: 12, paddingVertical: 14, alignItems: 'center', borderWidth: 1, backgroundColor: active ? C.royal : '#fff', borderColor: active ? C.royal : roy(0.1) }, active && shadow(4, C.royal, 0.2)]}
-              >
-                <Txt style={{ fontSize: 12, fontWeight: '500', color: active ? C.goldLight : ink(0.7) }}>{slot}</Txt>
-              </Pressable>
-            );
-          })}
-        </View>
+        {!selectedDate ? (
+          <Txt style={{ fontSize: 12, color: ink(0.5) }}>Select a date to see the available time slots.</Txt>
+        ) : (
+          <>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+              {slots.map((slot) => {
+                const active = selectedSlot === slot;
+                const free = availableSlots.includes(slot);
+                return (
+                  <Pressable
+                    key={slot}
+                    disabled={!free}
+                    onPress={() => setSelectedSlot(slot)}
+                    style={[{ width: '47%', borderRadius: 12, paddingVertical: 14, alignItems: 'center', borderWidth: 1, backgroundColor: active ? C.royal : '#fff', borderColor: active ? C.royal : roy(0.1), opacity: free ? 1 : 0.45 }, active && shadow(4, C.royal, 0.2)]}
+                  >
+                    <Txt style={{ fontSize: 12, fontWeight: '500', color: active ? C.goldLight : ink(0.7), textDecorationLine: free ? 'none' : 'line-through' }}>{slot}</Txt>
+                    {!free && <Txt style={{ fontSize: 9, color: ink(0.45), marginTop: 2 }}>Not available</Txt>}
+                  </Pressable>
+                );
+              })}
+            </View>
+            {availableSlots.length === 0 && (
+              <Txt style={{ fontSize: 12, color: '#ef4444', marginTop: 8 }}>No time slots are available on this date. Please pick another date.</Txt>
+            )}
+          </>
+        )}
       </View>
 
       <View style={{ marginTop: 28 }}>
         <StepLabel n={4} label={t('bookMeasurementDeliveryAddress')} />
         <AddressForm form={addressForm} />
+        {addressForm.fields.pincode.length === 6 && !visitPinOk && (
+          <View style={{ marginTop: 12 }}><RepresentativeUnavailable /></View>
+        )}
       </View>
 
       {(clientName || selectedSlot || selectedDate || addressForm.fields.doorNo) && (

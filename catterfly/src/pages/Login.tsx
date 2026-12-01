@@ -1,4 +1,7 @@
-import React, { useRef, useState } from 'react';
+// LOCATION: src/pages/Login.tsx   (REPLACE the existing file)
+// CHANGE: optional "Referral code" field (pre-filled when the app was opened from an invite link). The code is captured here and
+//         linked to the referrer once login succeeds — it never gives a reward by itself.
+import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
@@ -10,6 +13,8 @@ import { FlutterButterfly, GemDiamond, GoldFlourish, TinyButterfly } from '../co
 import { Animated } from 'react-native';
 import { useNavigate } from '../nav/router';
 import { useAuth } from '../contexts/AuthContext';
+import { useReferral } from '../contexts/ReferralContext';
+import { parseReferralCode } from '../lib/referral';
 import { LANGUAGES, useLanguage } from '../contexts/LanguageContext';
 import { C, fontFor, shadow } from '../theme';
 
@@ -29,7 +34,7 @@ function InputRow({
   onChangeText: (v: string) => void;
   placeholder: string;
   keyboardType?: 'default' | 'number-pad';
-  autoCapitalize?: 'words' | 'none';
+  autoCapitalize?: 'words' | 'none' | 'characters';
 }) {
   const [focus, setFocus] = useState(false);
   const ref = useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -145,6 +150,30 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { pendingCode, setPendingCode } = useReferral();
+  const [refCode, setRefCode] = useState('');
+
+  // opened from an invite link -> show the code that came with it
+  useEffect(() => {
+    if (pendingCode) setRefCode((cur) => cur || pendingCode);
+  }, [pendingCode]);
+
+  const refTyped = refCode.trim().length > 0;
+  const refValid = !!parseReferralCode(refCode);
+
+  /** Keeps a valid code for linking after login (or forgets a cleared one). Returns false when the typed code is malformed. */
+  const captureReferral = () => {
+    if (!refTyped) {
+      setPendingCode(null);
+      return true;
+    }
+    if (!refValid) {
+      setError('That referral code is not valid. Please check it, or clear the field to continue without one.');
+      return false;
+    }
+    setPendingCode(refCode);
+    return true;
+  };
 
   const nameValid = name.trim().length > 0;
   const mobileValid = mobile.length === 10;
@@ -153,6 +182,7 @@ export default function Login() {
     if (!nameValid) return setError(t('loginErrorName'));
     if (!mobileValid) return setError(t('loginErrorMobile'));
     setError(null);
+    if (!captureReferral()) return;
     setLoading(true);
     await sendOtp(mobile, name);
     setLoading(false);
@@ -162,6 +192,7 @@ export default function Login() {
   const continueWithGoogle = async () => {
     if (!nameValid) return setError(t('loginErrorName'));
     setError(null);
+    if (!captureReferral()) return;
     setGoogleLoading(true);
     await loginWithGoogle(name);
     setGoogleLoading(false);
@@ -241,6 +272,7 @@ export default function Login() {
             <Rise delay={150} style={[{ marginTop: 28, borderRadius: 28, backgroundColor: 'rgba(255,255,255,0.7)', borderWidth: 1, borderColor: gold(0.2), padding: 16, gap: 14 }, shadow(5, '#702963', 0.1)]}>
               <InputRow badge="👤" valid={nameValid} value={name} onChangeText={setName} placeholder={t('loginNamePlaceholder')} autoCapitalize="words" />
               <InputRow badge="+91" valid={mobileValid} value={mobile} onChangeText={(v) => setMobile(v.replace(/\D/g, '').slice(0, 10))} placeholder={t('loginMobilePlaceholder')} keyboardType="number-pad" />
+              <InputRow badge="🎁" valid={refTyped && refValid} value={refCode} onChangeText={(v) => setRefCode(v.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 14))} placeholder="Referral code (optional)" autoCapitalize="characters" />
               {error ? <Txt style={{ fontSize: 12, color: '#ef4444', paddingHorizontal: 4 }}>{error}</Txt> : null}
               <View style={{ paddingTop: 4 }}>
                 <Button fullWidth disabled={loading || !nameValid || !mobileValid} onPress={continueWithOtp}>

@@ -1,4 +1,5 @@
-// LOCATION: src/pages/QuickPay.tsx   (NEW file)
+// LOCATION: src/pages/QuickPay.tsx   (REPLACE the existing file)
+// CHANGE (Membership): level member discount + redeemed reward vouchers (CFR-…) are applied here too.
 import React, { useState } from 'react';
 import { Check, ChevronDown, CreditCard, Landmark, Lock, Smartphone, Tag, Wallet } from 'lucide-react-native';
 import { Pressable, View } from 'react-native';
@@ -9,6 +10,7 @@ import { useOffers } from '../contexts/OffersContext';
 import { useOrders } from '../contexts/OrderContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useNavigate, useParams } from '../nav/router';
+import { isVoucherCode, useMemberPricing } from '../lib/memberPricing'; // NEW (Membership)
 import { C, gld, ink, roy } from '../theme';
 import { Button, Card, Field, Txt } from '../ui';
 
@@ -43,6 +45,7 @@ export default function QuickPay() {
   const { orders, markPaid } = useOrders();
   const { method, setMethod, payNow, processing } = usePayment();
   const { appliedCode, applyCode } = useOffers();
+  const mp = useMemberPricing(); // NEW (Membership)
 
   const [showMethods, setShowMethods] = useState(false);
   const [showPromo, setShowPromo] = useState(false);
@@ -62,7 +65,8 @@ export default function QuickPay() {
   }
 
   const base = order.amount;
-  const discount = appliedCode ? Math.round(base * 0.1) : 0; // same rule as Checkout.tsx
+  // same rules as Checkout.tsx: promo 10% + level member discount, then a flat reward voucher (never below ₹0)
+  const discount = Math.min(base, Math.round(base * ((appliedCode ? 0.1 : 0) + mp.memberFraction)) + mp.voucherRupees);
   const total = base - discount;
   const current = METHODS.find((m) => m.key === method) ?? METHODS[0];
   const CurrentIcon = current.icon;
@@ -87,6 +91,7 @@ export default function QuickPay() {
   const pay = () =>
     payNow(total, () => {
       markPaid(order.id, method, total);
+      mp.consumeVoucher(); // NEW
       setJustPaid(true);
     });
 
@@ -158,7 +163,7 @@ export default function QuickPay() {
             <View style={{ flex: 1 }}>
               <Field value={promo} onChangeText={(v) => setPromo(v.toUpperCase())} placeholder={s.enter} autoCapitalize="characters" />
             </View>
-            <Button variant="outline" onPress={() => setPromoMsg(applyCode(promo).message)}>{s.apply}</Button>
+            <Button variant="outline" onPress={() => setPromoMsg(isVoucherCode(promo) ? mp.applyVoucher(promo).message : applyCode(promo).message)}>{s.apply}</Button>
           </View>
           {promoMsg ? <Txt style={{ fontSize: 11, color: ink(0.5), marginTop: 6 }}>{promoMsg}</Txt> : null}
         </View>

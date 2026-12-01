@@ -1,4 +1,6 @@
-// LOCATION: src/pages/UploadMeasurement.tsx   (NEW file)
+// LOCATION: src/pages/UploadMeasurement.tsx   (REPLACE the existing file)
+// CHANGE: when opened from an order (Measurement Choice), the saved screen has "Continue with my order"
+//         -> confirms the measurement just saved and goes to Order Review -> Checkout.
 // Route: '/upload-measurement'  — for customers who already know their measurements.
 // One sheet with a small input per measurement (Bust, Waist …), a name, and Save.
 import React, { useState } from 'react';
@@ -6,11 +8,12 @@ import { Check } from 'lucide-react-native';
 import { Pressable, View } from 'react-native';
 import { Page } from '../components/layout';
 import { MeasurementStepper } from '../components/MeasurementStepper';
-import { fieldsByGarment, garmentInfo } from '../data/measurementFields';
+import { fieldsByGarment, GARMENT_ORDER, garmentInfo } from '../data/measurementFields';
 import { useMeasurement } from '../contexts/MeasurementContext';
+import { useCart } from '../contexts/CartContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import type { GarmentType } from '../types';
-import { useNavigate } from '../nav/router';
+import { useLocation, useNavigate } from '../nav/router';
 import { C, gld, ink, roy } from '../theme';
 import { Button, Card, Field, Txt } from '../ui';
 
@@ -37,15 +40,19 @@ const TEXT = {
   },
 } as const;
 
-const GARMENTS: GarmentType[] = ['blouse', 'pant', 'chudi'];
+const GARMENTS: GarmentType[] = GARMENT_ORDER;
 
 export default function UploadMeasurement() {
   const navigate = useNavigate();
-  const { saveSelfMeasurement } = useMeasurement();
+  const location = useLocation();
+  const { saveSelfMeasurement, getMeasurementsByGarment, confirmMeasurement } = useMeasurement();
+  const { selectedDesign, setMeasurementOption } = useCart();
   const { language } = useLanguage();
+  // true when the customer came here from an order (Measurement Choice), not from their profile
+  const forOrder = !!(location.state as { forOrder?: boolean } | undefined)?.forOrder && !!selectedDesign;
   const s = TEXT[language as 'en' | 'ta'] ?? TEXT.en;
 
-  const [garment, setGarment] = useState<GarmentType>('blouse');
+  const [garment, setGarment] = useState<GarmentType>(GARMENT_ORDER[0]);
   const [name, setName] = useState<string>(s.defaultName);
   const [values, setValues] = useState<Record<string, number | undefined>>({});
   const [savedName, setSavedName] = useState<string | null>(null);
@@ -64,6 +71,14 @@ export default function UploadMeasurement() {
     setSavedName(name.trim());
   };
 
+  // Use the measurement that was just saved for this order, then carry on to Order Review -> Checkout.
+  const continueOrder = () => {
+    const latest = getMeasurementsByGarment(garment)[0];
+    if (latest) confirmMeasurement(latest.id);
+    setMeasurementOption('self');
+    navigate('/order-review', { replace: true });
+  };
+
   if (savedName) {
     return (
       <Page title={s.title} contentStyle={{ paddingHorizontal: 20, paddingTop: 60, alignItems: 'center' }}>
@@ -73,7 +88,11 @@ export default function UploadMeasurement() {
         <Txt display style={{ fontSize: 20, fontWeight: '600' }}>{s.savedTitle}</Txt>
         <Txt style={{ fontSize: 14, color: ink(0.5), marginTop: 8, textAlign: 'center', maxWidth: 280, lineHeight: 20 }}>“{savedName}” {s.savedDesc}</Txt>
         <View style={{ width: '100%', gap: 12, marginTop: 40 }}>
-          <Button fullWidth onPress={() => navigate('/measurements', { replace: true })}>{s.view}</Button>
+          {forOrder ? (
+            <Button fullWidth onPress={continueOrder}>{language === 'ta' ? 'என் ஆர்டரைத் தொடரவும்' : 'Continue with my order'}</Button>
+          ) : (
+            <Button fullWidth onPress={() => navigate('/measurements', { replace: true })}>{s.view}</Button>
+          )}
           <Button variant="outline" fullWidth onPress={() => { setSavedName(null); setValues({}); setName(s.defaultName); }}>{s.another}</Button>
         </View>
       </Page>

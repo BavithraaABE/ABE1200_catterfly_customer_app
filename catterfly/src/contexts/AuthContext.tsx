@@ -56,7 +56,7 @@ interface AuthState {
   verifyReauthOtp: (code: string) => Promise<boolean>;
   reauthWithGoogle: () => Promise<void>;
 
-  logout: () => void;
+  logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthState | undefined>(undefined);
@@ -333,13 +333,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await markVerified();
   };
 
-  const logout = () => {
-    // Explicit logout ends the session => next login needs OTP again.
-    void persist(null);
+  const logout = async (): Promise<void> => {
+    // Explicit logout ends the session. Await deletion so navigation only happens
+    // after the persisted session has been removed from this device.
+    await persist(null);
     setIsEmailVerifiedLocal(false);
     setSessionExpired(false);
+
+    // Clear any in-progress authentication/verification state as well.
     setOtpCode(null);
     setOtpExpiresAt(null);
+    setEmailCode(null);
+    setEmailCodeExpiresAt(null);
+    setPendingPhone(null);
+    setPendingName(null);
+    setPendingEmail(null);
   };
 
   return (

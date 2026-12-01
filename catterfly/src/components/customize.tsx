@@ -1,4 +1,7 @@
 // LOCATION: src/components/customize.tsx   (REPLACE the existing file)
+// CHANGE: GeneratedLookGallery takes an optional `extra` block (combined-design summary, save / confirm actions, disclaimer) shown under the angle thumbnails,
+//         and `disableRegenerate`. Existing callers (Blouse flow) are unaffected.
+// EARLIER: the generated look preview can be tapped to open a full-screen zoomable viewer (all angles, swipe + zoom).
 import React, { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Image, Pressable, ScrollView, View } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -10,6 +13,9 @@ import { useLanguage } from '../contexts/LanguageContext';
 import { C, GOLD_GRADIENT, gld, ink, roy, shadow } from '../theme';
 import { Button, Card, Spinner, Txt } from '../ui';
 import { CatalogImage } from './catalog';
+import { ZoomableImageModal } from './ZoomableImageModal';
+import { useOffers } from '../contexts/OffersContext';
+import { offerBenefit } from '../lib/offerRules';
 
 const ringShadow = (selected: boolean, accent: string) =>
   selected ? { borderColor: accent, ...shadow(8, accent, 0.5) } : { borderColor: 'transparent', ...shadow(4, C.royal, 0.16) };
@@ -28,6 +34,18 @@ export function OptionCard({
   const out = !!option.unavailable;
   const isMaterial = !!option.materialId;
   const low = option.availability === 'low_stock';
+  const { offers } = useOffers();
+  const materialImages = Array.from(new Set([option.image, ...(option.images ?? [])].filter(Boolean)));
+  const discount = option.mrp && option.mrp > (option.price ?? 0)
+    ? Math.round(((option.mrp - (option.price ?? 0)) / option.mrp) * 100)
+    : 0;
+  const activeOffers = isMaterial
+    ? offers
+        .filter((offer) => !offer.expiresAt || offer.expiresAt > Date.now())
+        .map((offer) => ({ offer, benefit: offerBenefit(offer.code, option.price ?? 0, 'Chudi') }))
+        .filter(({ benefit }) => benefit.lockedBy !== 'category')
+    : [];
+
   return (
     <Pressable
       onPress={out ? undefined : onSelect}
@@ -40,6 +58,11 @@ export function OptionCard({
         {selected && !out && (
           <View style={{ position: 'absolute', top: 8, right: 8, width: 24, height: 24, borderRadius: 12, backgroundColor: accent, alignItems: 'center', justifyContent: 'center' }}>
             <Check size={13} color="#fff" />
+          </View>
+        )}
+        {discount > 0 && (
+          <View style={{ position: 'absolute', top: 8, left: 8, borderRadius: 8, backgroundColor: C.royal, paddingHorizontal: 8, paddingVertical: 4 }}>
+            <Txt style={{ color: C.goldLight, fontSize: 10, fontWeight: '800' }}>{discount}% OFF</Txt>
           </View>
         )}
         {out && (
@@ -56,16 +79,47 @@ export function OptionCard({
         </Txt>
         {isMaterial ? (
           <>
-            <Txt numberOfLines={1} style={{ fontSize: 11, color: ink(0.55), marginTop: 2 }}>
-              {option.fabricType}
-              {option.colourLabel ? ` · ${option.colourLabel}` : ''}
+            <Txt style={{ fontSize: 10, color: ink(0.48), marginTop: 3 }}>Material ID: {option.materialId}</Txt>
+            <Txt numberOfLines={2} style={{ fontSize: 11, color: ink(0.55), marginTop: 3 }}>
+              {[option.fabricCategory, option.fabricType, option.colourLabel, option.printType].filter(Boolean).join(' · ')}
             </Txt>
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 6, gap: 6 }}>
-              {option.price ? <Txt style={{ fontSize: 12, fontWeight: '700', color: C.goldDark }}>₹{option.price.toLocaleString('en-IN')}<Txt style={{ fontSize: 10, fontWeight: '400', color: ink(0.45) }}> {option.priceUnit ?? ''}</Txt></Txt> : <View />}
+            {materialImages.length > 1 && (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingTop: 8 }}>
+                {materialImages.slice(1).map((image, index) => (
+                  <View key={`${image}-${index}`} style={{ width: 42, height: 42, borderRadius: 8, overflow: 'hidden', backgroundColor: ink(0.05) }}>
+                    <CatalogImage image={image} fit="cover" style={{ width: '100%', height: '100%' }} />
+                  </View>
+                ))}
+              </ScrollView>
+            )}
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 7, gap: 6 }}>
+              <View style={{ flex: 1 }}>
+                {option.price != null && (
+                  <Txt style={{ fontSize: 12, fontWeight: '700', color: C.goldDark }}>
+                    ₹{option.price.toLocaleString('en-IN')}
+                    <Txt style={{ fontSize: 10, fontWeight: '400', color: ink(0.45) }}> {option.priceUnit ?? ''}</Txt>
+                  </Txt>
+                )}
+                {discount > 0 && option.mrp != null && (
+                  <Txt style={{ fontSize: 10, color: ink(0.45), textDecorationLine: 'line-through' }}>MRP ₹{option.mrp.toLocaleString('en-IN')}</Txt>
+                )}
+              </View>
               <View style={{ borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, backgroundColor: out ? 'rgba(239,68,68,0.12)' : low ? 'rgba(217,119,6,0.14)' : 'rgba(5,150,105,0.12)' }}>
-                <Txt style={{ fontSize: 10, fontWeight: '700', color: out ? C.red : low ? '#b45309' : C.emerald }}>{out ? 'Out of Stock' : low ? 'Few left' : 'In Stock'}</Txt>
+                <Txt style={{ fontSize: 10, fontWeight: '700', color: out ? C.red : low ? '#b45309' : C.emerald }}>
+                  {out ? 'Out of Stock' : low ? `Low Stock · ${option.quantity ?? 0} left` : 'In Stock'}
+                </Txt>
               </View>
             </View>
+            {activeOffers.length > 0 && (
+              <View style={{ marginTop: 8, borderTopWidth: 1, borderTopColor: ink(0.07), paddingTop: 7, gap: 5 }}>
+                <Txt style={{ fontSize: 10, fontWeight: '700', color: C.royal }}>Available offers</Txt>
+                {activeOffers.map(({ offer, benefit }) => (
+                  <Txt key={offer.id} numberOfLines={2} style={{ fontSize: 10, color: ink(0.6), lineHeight: 14 }}>
+                    {offer.title} · {offer.code} · {benefit.eligible ? (benefit.freeShip ? 'Free delivery' : `Save ₹${benefit.saving.toLocaleString('en-IN')}`) : `Add ₹${benefit.shortBy.toLocaleString('en-IN')} more to unlock`}
+                  </Txt>
+                ))}
+              </View>
+            )}
           </>
         ) : option.description ? (
           <Txt numberOfLines={2} style={{ fontSize: 11, color: ink(0.5), marginTop: 2, lineHeight: 15 }}>
@@ -220,6 +274,8 @@ export function GeneratedLookGallery({
   onAddToCart,
   inCart,
   onViewCart,
+  extra,
+  disableRegenerate,
 }: {
   views: AngleResult[];
   generating: boolean;
@@ -233,10 +289,15 @@ export function GeneratedLookGallery({
   onAddToCart?: () => void;
   inCart?: boolean;
   onViewCart?: () => void;
+  /** NEW: rendered under the angle thumbnails (combined design summary, allowance, disclaimer, save / confirm). */
+  extra?: ReactNode;
+  /** NEW: greys out "Regenerate" (e.g. once the design is confirmed). */
+  disableRegenerate?: boolean;
 }) {
   const { t } = useLanguage();
   const [activeIndex, setActiveIndex] = useState(0);
   const [shareState, setShareState] = useState<'idle' | 'sharing' | 'done'>('idle');
+  const [zoomOpen, setZoomOpen] = useState(false);
 
   useEffect(() => {
     if (generating && views.length > 0) setActiveIndex(views.length - 1);
@@ -277,19 +338,27 @@ export function GeneratedLookGallery({
 
   return (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 48 }} showsVerticalScrollIndicator={false}>
+      <ZoomableImageModal images={views.map((v) => v.image).filter(Boolean)} startIndex={Math.max(0, views.filter((v) => v.image).findIndex((v) => v === active))} visible={zoomOpen} onClose={() => setZoomOpen(false)} />
       <View style={[{ height: 420, borderRadius: 24, overflow: 'hidden', borderWidth: 2, borderColor: accent, backgroundColor: ink(0.05) }, shadow(14, accent, 0.4)]}>
-        {active.image ? <Image key={active.angle} source={{ uri: active.image }} resizeMode="cover" style={{ position: 'absolute', width: '100%', height: '100%' }} /> : null}
-        <View style={{ position: 'absolute', top: 14, left: 14, borderRadius: 999, overflow: 'hidden' }}>
+        <Pressable onPress={() => active.image && setZoomOpen(true)} accessibilityLabel="Zoom image" style={{ position: 'absolute', width: '100%', height: '100%' }}>
+          {active.image ? <Image key={active.angle} source={{ uri: active.image }} resizeMode="cover" style={{ position: 'absolute', width: '100%', height: '100%' }} /> : null}
+        </Pressable>
+        <View pointerEvents="none" style={{ position: 'absolute', top: 14, left: 14, borderRadius: 999, overflow: 'hidden' }}>
           <LinearGradient colors={GOLD_GRADIENT} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ paddingHorizontal: 12, paddingVertical: 6 }}>
             <Txt style={{ fontSize: 10, fontWeight: '800' }}>{active.isAiGenerated ? t('kurtiAiPreview') : t('kurtiCatalogFallback')}</Txt>
           </LinearGradient>
         </View>
-        <View style={{ position: 'absolute', top: 14, right: 14, borderRadius: 999, backgroundColor: 'rgba(38,5,48,0.7)', paddingHorizontal: 12, paddingVertical: 6 }}>
+        <View pointerEvents="none" style={{ position: 'absolute', top: 14, right: 14, borderRadius: 999, backgroundColor: 'rgba(38,5,48,0.7)', paddingHorizontal: 12, paddingVertical: 6 }}>
           <Txt style={{ fontSize: 10, fontWeight: '700', color: C.ivory, letterSpacing: 0.4 }}>{t(ANGLE_LABEL_KEY[active.angle])}</Txt>
         </View>
         {generating && (
-          <View style={{ position: 'absolute', bottom: 14, left: 14, right: 14, borderRadius: 999, backgroundColor: 'rgba(38,5,48,0.7)', paddingHorizontal: 12, paddingVertical: 6 }}>
+          <View pointerEvents="none" style={{ position: 'absolute', bottom: 14, left: 14, right: 14, borderRadius: 999, backgroundColor: 'rgba(38,5,48,0.7)', paddingHorizontal: 12, paddingVertical: 6 }}>
             <Txt style={{ fontSize: 10, fontWeight: '700', color: C.ivory, textAlign: 'center' }}>{t('kurtiGeneratingMore')}</Txt>
+          </View>
+        )}
+        {!generating && (
+          <View pointerEvents="none" style={{ position: 'absolute', bottom: 14, right: 14, borderRadius: 999, backgroundColor: 'rgba(38,5,48,0.7)', paddingHorizontal: 10, paddingVertical: 5 }}>
+            <Txt style={{ fontSize: 10, fontWeight: '600', color: C.goldLight }}>Tap to zoom</Txt>
           </View>
         )}
       </View>
@@ -328,6 +397,8 @@ export function GeneratedLookGallery({
 
       {anyFallback && <Txt style={{ marginTop: 12, fontSize: 12, lineHeight: 19, color: ink(0.6) }}>{t('kurtiAiFallbackNotice')}</Txt>}
 
+      {extra ? <View style={{ marginTop: 16, gap: 12 }}>{extra}</View> : null}
+
       <View style={{ alignItems: 'center', marginTop: 20 }}>
         <Pressable
           onPress={handleShare}
@@ -362,7 +433,7 @@ export function GeneratedLookGallery({
             <Txt style={{ color: C.royal, fontSize: 15, fontWeight: '500' }}>{inCart ? t('customInCartView') : t('customAddToCart')}</Txt>
           </Button>
         )}
-        <Button variant="outline" fullWidth disabled={generating} onPress={onRegenerate}>
+        <Button variant="outline" fullWidth disabled={generating || disableRegenerate} onPress={onRegenerate}>
           <RefreshCw size={15} color={C.royal} />
           <Txt style={{ color: C.royal, fontSize: 15, fontWeight: '500' }}>{t('kurtiRegenerate')}</Txt>
         </Button>

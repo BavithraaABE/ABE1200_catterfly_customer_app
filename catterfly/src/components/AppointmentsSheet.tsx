@@ -1,4 +1,5 @@
-// LOCATION: src/components/AppointmentsSheet.tsx   (NEW file)
+// LOCATION: src/components/AppointmentsSheet.tsx   (REPLACE the existing file)
+// CHANGE: video-call rows show the support ticket ID and open that ticket's status screen.
 // Header button + bottom sheet that lists the customer's measurement appointments:
 // Upcoming / pending (doorstep visit or video call) and Previous (completed, past or rejected).
 import React, { useMemo, useState } from 'react';
@@ -73,7 +74,7 @@ function Row({ b, onPress }: { b: Booking; onPress: () => void }) {
       </View>
       <View style={{ flex: 1 }}>
         <Txt style={{ fontSize: 14, fontWeight: '600' }}>{video ? s.video : s.doorstep}</Txt>
-        <Txt style={{ fontSize: 11, color: ink(0.5), marginTop: 1 }}>{b.date} · {b.timeSlot}</Txt>
+        <Txt style={{ fontSize: 11, color: ink(0.5), marginTop: 1 }}>{b.ticketId ? `${b.ticketId} · ` : ''}{b.date} · {b.timeSlot}</Txt>
       </View>
       <Txt style={{ fontSize: 11, fontWeight: '600', color }}>{label}</Txt>
       <ChevronRight size={14} color={ink(0.3)} />
@@ -89,7 +90,7 @@ export function AppointmentsSheet({ visible, onClose }: { visible: boolean; onCl
 
   const open = (b: Booking) => {
     onClose();
-    if (b.mode === 'video') navigate('/video-call-measurement');
+    if (b.mode === 'video') navigate('/video-call-measurement', { state: { id: b.id } });
     else navigate('/appointment-confirmed', { state: { id: b.id } });
   };
   const go = (path: string) => { onClose(); navigate(path); };

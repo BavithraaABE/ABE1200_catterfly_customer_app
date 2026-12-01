@@ -1,4 +1,5 @@
 // LOCATION: src/pages/DesignDetail.tsx   (REPLACE the existing file)
+// CHANGE: catalogue Chudi designs show their material ID (e.g. CF-MC-01) as the title and Design ID instead of the descriptive name.
 import React, { useEffect, useState } from 'react';
 import { Heart, Share2 } from 'lucide-react-native';
 import { Pressable, View } from 'react-native';
@@ -12,6 +13,7 @@ import { useMaterials } from '../contexts/MaterialContext';
 import { fabricCatalogue } from '../data/customize';
 import { isSelectable } from '../lib/materialCatalogue';
 import { shareDesignLink } from '../lib/shareDesign';
+import { chudiMaterialId, designLabel } from '../lib/designLabel';
 import { useNavigate, useParams } from '../nav/router';
 import { C, gld, ink, roy } from '../theme';
 import { Badge, Button, Txt } from '../ui';
@@ -63,7 +65,7 @@ export default function DesignDetail() {
     .filter((x): x is { fid: string; name: string; state: 'in' | 'out' | 'unknown' } => !!x);
 
   const infoRows: { label: string; content: React.ReactNode }[] = [];
-  if (design.designCode) infoRows.push({ label: 'Design ID', content: <Txt mono style={{ fontSize: 13, fontWeight: '700', letterSpacing: 0.4 }}>{design.designCode}</Txt> });
+  if (design.designCode) infoRows.push({ label: 'Design ID', content: <Txt mono style={{ fontSize: 13, fontWeight: '700', letterSpacing: 0.4 }}>{design.category === 'Chudi' && !design.isCustom ? chudiMaterialId(design) : design.designCode}</Txt> });
   if (design.suitableGarment) infoRows.push({ label: 'Suitable Garment', content: <Txt style={{ fontSize: 13, fontWeight: '600' }}>{design.suitableGarment}</Txt> });
   if (recommended.length > 0) {
     infoRows.push({
@@ -108,7 +110,9 @@ export default function DesignDetail() {
       }
       bottom={
         <View style={{ gap: 10 }}>
-          <Button fullWidth onPress={startOrder}>{t('designDetailOrderThis')}</Button>
+          <Button fullWidth onPress={startOrder}>
+            {design.category === 'Chudi' ? 'Start Customization' : t('designDetailOrderThis')}
+          </Button>
           <Button fullWidth variant="outline" onPress={handleAddToCart}>{t('addToCart')}</Button>
         </View>
       }
@@ -129,7 +133,7 @@ export default function DesignDetail() {
         {design.aiPick && <Badge tone="gold">{t('designDetailAiRecommended')}</Badge>}
         {design.trending && <Badge tone="blush">{t('designDetailTrending')}</Badge>}
       </View>
-      <Txt display style={{ fontSize: 20, fontWeight: '600', marginTop: 12 }}>{design.name}</Txt>
+      <Txt display style={{ fontSize: 20, fontWeight: '600', marginTop: 12 }}>{designLabel(design)}</Txt>
       <Txt style={{ color: C.goldDark, fontSize: 18, fontWeight: '700', marginTop: 4 }}>₹{design.price.toLocaleString('en-IN')}</Txt>
       <Txt style={{ fontSize: 14, color: ink(0.6), lineHeight: 21, marginTop: 12 }}>{t('designDetailDescription')}</Txt>
       {infoRows.length > 0 && (

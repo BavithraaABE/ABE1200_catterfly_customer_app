@@ -1,4 +1,6 @@
 // LOCATION: src/data/designs.ts   (REPLACE the existing file)
+// CHANGES: + 30 Chudi catalogue designs (d13–d42) built from the CAT-COT / CAT-CS / CAT-LIN pictures,
+//          + 'Chudi' category, + sample mrp / rating for the Myntra-style catalogue cards.
 import type { Design } from '../types';
 
 // NOTE: `colorIds` below are a best-guess tagging based on each design's name
@@ -129,6 +131,62 @@ const baseDesigns: Design[] = [
 ];
 
 // ---------------------------------------------------------------------------
+// CHUDI CATALOGUE — one row per picture pair in Catalogue_pictures/
+//   "<code>a.png" = model / mannequin view (card photo)   "<code>.png" = boxed material view (2nd photo)
+// Columns: code, name, fabric, colour ids, tags.
+// PRICES below are PLACEHOLDERS per fabric — set your real prices in CHUDI_PRICE / per-row `price`.
+// ---------------------------------------------------------------------------
+type ChudiFabric = 'Cotton' | 'Cotton Silk' | 'Linen';
+const CHUDI_PRICE: Record<ChudiFabric, { price: number; mrp: number }> = {
+  'Cotton': { price: 1499, mrp: 2499 },
+  'Cotton Silk': { price: 2299, mrp: 3799 },
+  'Linen': { price: 1899, mrp: 2999 },
+};
+const CHUDI_ROWS: [string, string, ChudiFabric, string[], string[], ('trending' | 'aiPick')?][] = [
+  ['CAT-COT-001', 'Lavender Floral Cotton Chudi', 'Cotton', ['purple', 'pastel'], ['Floral', 'Embroidered'], 'trending'],
+  ['CAT-COT-002', 'Charcoal Geometric Cotton Chudi', 'Cotton', ['black'], ['Geometric']],
+  ['CAT-COT-003', 'Mustard Block Print Cotton Chudi', 'Cotton', ['yellow', 'maroon'], ['Block Print']],
+  ['CAT-COT-004', 'Forest Green Printed Cotton Chudi', 'Cotton', ['green'], ['Printed']],
+  ['CAT-COT-005', 'Dusty Rose Cotton Chudi', 'Cotton', ['pink'], ['Printed']],
+  ['CAT-COT-006', 'Slate Blue Printed Cotton Chudi', 'Cotton', ['blue'], ['Printed']],
+  ['CAT-COT-007', 'Peach Chikan Cotton Chudi', 'Cotton', ['orange', 'blush'], ['Chikankari']],
+  ['CAT-COT-008', 'Maroon Printed Cotton Chudi', 'Cotton', ['maroon'], ['Printed']],
+  ['CAT-COT-009', 'Teal Printed Cotton Chudi', 'Cotton', ['teal'], ['Printed']],
+  ['CAT-COT-010', 'Ivory Floral Cotton Chudi', 'Cotton', ['ivory', 'white'], ['Floral']],
+  ['CAT-CS-011', 'Maroon Zari Cotton Silk Chudi', 'Cotton Silk', ['maroon', 'gold'], ['Zari', 'Woven'], 'aiPick'],
+  ['CAT-CS-012', 'Royal Blue Zari Cotton Silk Chudi', 'Cotton Silk', ['royal-blue', 'gold'], ['Zari', 'Woven'], 'trending'],
+  ['CAT-CS-013', 'Emerald Butta Cotton Silk Chudi', 'Cotton Silk', ['green', 'gold'], ['Butta', 'Woven']],
+  ['CAT-CS-014', 'Rose Pink Cotton Silk Chudi', 'Cotton Silk', ['pink', 'gold'], ['Zari', 'Woven']],
+  ['CAT-CS-015', 'Purple Butta Cotton Silk Chudi', 'Cotton Silk', ['purple', 'gold'], ['Butta', 'Woven']],
+  ['CAT-CS-016', 'Wine Zari Cotton Silk Chudi', 'Cotton Silk', ['wine', 'gold'], ['Zari', 'Woven']],
+  ['CAT-CS-017', 'Turquoise Cotton Silk Chudi', 'Cotton Silk', ['teal', 'gold'], ['Zari', 'Woven']],
+  ['CAT-CS-018', 'Mustard Gold Cotton Silk Chudi', 'Cotton Silk', ['yellow', 'gold'], ['Butta', 'Woven']],
+  ['CAT-CS-019', 'Peach Zari Cotton Silk Chudi', 'Cotton Silk', ['orange', 'gold'], ['Zari', 'Woven']],
+  ['CAT-CS-020', 'Champagne Beige Cotton Silk Chudi', 'Cotton Silk', ['ivory', 'gold'], ['Zari', 'Woven']],
+  ['CAT-LIN-021', 'Sage Green Floral Linen Chudi', 'Linen', ['green'], ['Floral', 'Printed']],
+  ['CAT-LIN-022', 'Sky Blue Linen Chudi', 'Linen', ['blue'], ['Printed']],
+  ['CAT-LIN-023', 'Terracotta Printed Linen Chudi', 'Linen', ['orange', 'brown'], ['Printed']],
+  ['CAT-LIN-024', 'Cream Chikan Linen Chudi', 'Linen', ['ivory', 'white'], ['Chikankari']],
+  ['CAT-LIN-025', 'Mauve Floral Linen Chudi', 'Linen', ['pink'], ['Floral', 'Printed']],
+  ['CAT-LIN-026', 'Grey Striped Linen Chudi', 'Linen', ['black'], ['Striped']],
+  ['CAT-LIN-027', 'Olive Leaf Print Linen Chudi', 'Linen', ['green'], ['Printed']],
+  ['CAT-LIN-028', 'Peach Beige Linen Chudi', 'Linen', ['blush', 'orange'], ['Embroidered']],
+  ['CAT-LIN-029', 'Teal Blue Printed Linen Chudi', 'Linen', ['teal', 'blue'], ['Printed'], 'trending'],
+  ['CAT-LIN-030', 'Mustard Printed Linen Chudi', 'Linen', ['yellow'], ['Printed']],
+];
+const CHUDI_RATINGS = [4.3, 4.1, 4.4, 4.2, 4.5, 4.0, 4.6, 4.3, 4.2, 4.4];
+
+const chudiDesigns: Design[] = CHUDI_ROWS.map(([code, name, fabric, colorIds, tags, flag], i) => {
+  const box = code === 'CAT-LIN-021' ? `${code}.jpeg` : `${code}.png`;
+  const p = CHUDI_PRICE[fabric];
+  return {
+    id: `d${13 + i}`, name, category: 'Chudi', price: p.price + (i % 3) * 100, mrp: p.mrp + (i % 3) * 100, rating: CHUDI_RATINGS[i % CHUDI_RATINGS.length],
+    tags: [fabric, ...tags], fabricType: fabric, trending: flag === 'trending', aiPick: flag === 'aiPick', gradient: 'from-blush-light to-blush', colorIds, designCode: code,
+    images: { full: `${code}a.png`, closeup1: box },
+  };
+});
+
+// ---------------------------------------------------------------------------
 // Catalogue attributes — BEST-GUESS tagging from each design's name/photo, like `colorIds` above.
 // Correct them per design (or move them to the admin catalogue) when convenient.
 // `recommendedFabricIds` must match a `fabricId` in the Material Catalogue.
@@ -136,6 +194,7 @@ const baseDesigns: Design[] = [
 type Attrs = Pick<Design, 'suitableGarment' | 'neck' | 'sleeve' | 'occasions' | 'style' | 'recommendedFabricIds' | 'availableOptions'>;
 const OPT_BLOUSE = ['Neckline', 'Sleeve length', 'Back design', 'Colour', 'Lining'];
 const OPT_KURTI = ['Neckline', 'Sleeve length', 'Length', 'Colour', 'Bottom wear'];
+const OPT_CHUDI = ['Neckline', 'Sleeve length', 'Length', 'Bottom wear', 'Lining'];
 const OPT_LEHENGA = ['Blouse neckline', 'Sleeve length', 'Colour', 'Lining', 'Dupatta'];
 
 const ATTRS: Record<string, Attrs> = {
@@ -153,7 +212,21 @@ const ATTRS: Record<string, Attrs> = {
   d12: { suitableGarment: 'Bridal Saree', neck: 'Boat', sleeve: 'Elbow', occasions: ['Bridal', 'Wedding'], style: ['Traditional'], recommendedFabricIds: ['kanjeevaram-silk', 'banarasi-silk'], availableOptions: OPT_BLOUSE },
 };
 
-const CODE_PREFIX: Record<Design['category'], string> = { Blouse: 'BL', Kurti: 'KU', Lehenga: 'LE', Bridal: 'BR' };
+const CHUDI_ATTRS: Record<ChudiFabric, Attrs> = {
+  'Cotton': { suitableGarment: 'Chudi / Salwar Material', occasions: ['Casual', 'Daily wear'], style: ['Traditional'], recommendedFabricIds: ['cotton'], availableOptions: OPT_CHUDI },
+  'Cotton Silk': { suitableGarment: 'Chudi / Salwar Material', occasions: ['Festive', 'Party'], style: ['Traditional', 'Woven'], recommendedFabricIds: ['cotton', 'matte-silk'], availableOptions: OPT_CHUDI },
+  'Linen': { suitableGarment: 'Chudi / Salwar Material', occasions: ['Casual', 'Festive'], style: ['Modern'], recommendedFabricIds: ['linen'], availableOptions: OPT_CHUDI },
+};
+
+// SAMPLE strike-through price + star rating for the existing (non-Chudi) designs so every card looks the same.
+// Replace with real values, or delete an entry to hide that line on the card.
+const EXTRAS: Record<string, { mrp: number; rating: number }> = {
+  d1: { mrp: 1999, rating: 4.4 }, d2: { mrp: 3799, rating: 4.6 }, d3: { mrp: 3299, rating: 4.2 }, d4: { mrp: 4499, rating: 4.5 },
+  d5: { mrp: 6499, rating: 4.3 }, d6: { mrp: 9999, rating: 4.7 }, d7: { mrp: 26999, rating: 4.8 }, d8: { mrp: 22999, rating: 4.6 },
+  d9: { mrp: 2699, rating: 4.1 }, d10: { mrp: 2999, rating: 4.4 }, d11: { mrp: 5999, rating: 4.2 }, d12: { mrp: 31999, rating: 4.9 },
+};
+
+const CODE_PREFIX: Record<Design['category'], string> = { Chudi: 'CH', Blouse: 'BL', Kurti: 'KU', Lehenga: 'LE', Bridal: 'BR' };
 
 /** "CF-BL-001" — one stable ID shown to customers and Representatives. */
 export function designCodeFor(d: Pick<Design, 'id' | 'category' | 'designCode'>): string {
@@ -162,6 +235,11 @@ export function designCodeFor(d: Pick<Design, 'id' | 'category' | 'designCode'>)
   return `CF-${CODE_PREFIX[d.category] ?? 'XX'}-${Number.isFinite(n) ? String(n).padStart(3, '0') : d.id.toUpperCase()}`;
 }
 
-export const designs: Design[] = baseDesigns.map((d) => ({ ...d, ...ATTRS[d.id], designCode: designCodeFor(d) }));
+export const designs: Design[] = [...baseDesigns, ...chudiDesigns].map((d) => ({
+  ...d,
+  ...(d.category === 'Chudi' ? CHUDI_ATTRS[d.fabricType as ChudiFabric] : ATTRS[d.id]),
+  ...(EXTRAS[d.id] ?? {}),
+  designCode: designCodeFor(d),
+}));
 
-export const categories: Design['category'][] = ['Blouse', 'Kurti', 'Lehenga', 'Bridal'];
+export const categories: Design['category'][] = ['Chudi', 'Blouse', 'Kurti', 'Lehenga', 'Bridal'];

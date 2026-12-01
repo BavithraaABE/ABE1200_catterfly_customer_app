@@ -1,3 +1,5 @@
+// LOCATION: src/components/OrderSummaryCard.tsx   (REPLACE the existing file)
+// CHANGE: material-only orders show the Measurements row as muted "Not applicable".
 // LOCATION: src/components/OrderSummaryCard.tsx   (NEW file)
 // The grouped "final order summary" shown in the Cart before the customer goes to payment.
 import React, { type ReactNode } from 'react';
@@ -28,7 +30,7 @@ function Row({ label, value, tone, mono }: { label: string; value: string; tone?
 export function OrderSummaryCard({ s }: { s: OrderSummary }) {
   const x = useSummaryText();
   const charge = (n: number) => (n > 0 ? rupee(n) : x('included'));
-  const measureTone = s.measurementKind === 'pending' ? 'warn' : 'ok';
+  const measureTone = s.measurementKind === 'pending' ? 'warn' : s.measurementKind === 'none' ? 'muted' : 'ok';
 
   return (
     <Card>

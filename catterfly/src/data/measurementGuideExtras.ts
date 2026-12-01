@@ -1,3 +1,4 @@
+// LOCATION: src/data/measurementGuideExtras.ts   (REPLACE the existing file)
 import type { GarmentType } from '../types';
 
 /**
@@ -20,12 +21,26 @@ export interface DiagramPoint {
 
 /** viewBox used by GarmentBodyDiagram for each garment */
 export const diagramViewBox: Record<GarmentType, { w: number; h: number }> = {
+  top: { w: 200, h: 270 },
   blouse: { w: 200, h: 260 },
   pant: { w: 200, h: 340 },
   chudi: { w: 200, h: 400 },
 };
 
 export const diagramPoints: Record<GarmentType, DiagramPoint[]> = {
+  top: [
+    { point: 1, side: 'front', x: 72, y: 98 }, // Bust
+    { point: 2, side: 'front', x: 85, y: 148 }, // Waist
+    { point: 3, side: 'front', x: 58, y: 198 }, // Hip
+    { point: 4, side: 'front', x: 100, y: 240 }, // Top length (front)
+    { point: 5, side: 'front', x: 100, y: 56 }, // Front neck depth
+    { point: 6, side: 'front', x: 151, y: 92 }, // Sleeve length
+    { point: 7, side: 'back', x: 100, y: 50 }, // Shoulder width
+    { point: 8, side: 'back', x: 130, y: 90 }, // Armhole
+    { point: 9, side: 'back', x: 155, y: 74 }, // Upper arm / bicep
+    { point: 10, side: 'back', x: 100, y: 74 }, // Back neck depth
+    { point: 11, side: 'back', x: 146, y: 120 }, // Sleeve opening
+  ],
   blouse: [
     { point: 1, side: 'front', x: 72, y: 90 }, // Bust
     { point: 2, side: 'front', x: 76, y: 112 }, // Underbust
@@ -78,6 +93,10 @@ export const measurementTips: string[] = [
 ];
 
 export const extraReferences: Record<GarmentType, { title: string; note: string }[]> = {
+  top: [
+    { title: 'Side slit length', note: 'From the hem upwards' },
+    { title: 'Neck width', note: 'Across the neckline' },
+  ],
   blouse: [
     { title: 'Front neck style', note: 'From shoulder to centre front' },
     { title: 'Back neck style', note: 'Width of back neck' },
@@ -102,6 +121,19 @@ export const easeNote = 'All measurements are used with 0.5" ease added for comf
  * so nothing is lost when the compressed photo is replaced.
  */
 export const pointInstructions: Record<GarmentType, Record<number, string>> = {
+  top: {
+    1: 'Measure around the fullest part of your bust.',
+    2: 'Measure around your natural waistline.',
+    3: 'Measure around the fullest part of your hips.',
+    4: 'Measure from the highest point of the shoulder (at the neck) down to the desired length, at the front.',
+    5: 'Measure from the highest point of the shoulder (near the neck) down to the desired depth.',
+    6: 'Measure from the top of the shoulder down to the desired sleeve length.',
+    7: 'Measure from the edge of one shoulder to the edge of the other, across the back.',
+    8: 'Measure around the armhole (underarm) where the sleeve will be attached.',
+    9: 'Measure around the fullest part of your upper arm.',
+    10: 'Measure from the base of the neck down to the desired depth, at the back.',
+    11: 'Measure around your arm at the point where the sleeve will end.',
+  },
   blouse: {
     1: 'Measure around the fullest part of your bust.',
     2: 'Measure just below the bust, around the rib cage.',

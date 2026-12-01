@@ -1,10 +1,12 @@
 // LOCATION: src/pages/OrderTracking.tsx   (REPLACE the existing file)
+// CHANGE: material-only orders show Confirmed -> Ready for Delivery -> Out for Delivery -> Delivered (no tailoring steps).
 import React, { useState } from 'react';
 import { BadgeCheck, Check, ChevronDown, ChevronUp, ClipboardCheck, Heart, PackageCheck, Ruler, Scissors, Shirt, Truck, Home } from 'lucide-react-native';
 import { Image, Pressable, ScrollView, View } from 'react-native';
 import { Page } from '../components/layout';
 import { PayNowBanner } from '../components/PayNowBanner'; // NEW (Quick-Pay)
-import { useOrders, STAGES } from '../contexts/OrderContext';
+import { ReviewBlock } from '../components/OrderReviewSheet'; // NEW (ratings & reviews)
+import { useOrders, STAGES, MATERIAL_ONLY_STAGES } from '../contexts/OrderContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useNavigate, useParams } from '../nav/router';
 import { designs } from '../data/designs';
@@ -32,8 +34,10 @@ export default function OrderTracking() {
 
   const matchedDesign = designs.find((d) => d.name === order.designName);
   const orderImage = matchedDesign?.images ? resolveCatalogImage(matchedDesign.images.full) : undefined;
-  const currentIdx = STAGES.indexOf(order.stage);
-  const n = STAGES.length;
+  // material-only orders show a short delivery journey (no measurement / stitching steps)
+  const stages = order.materialOnly ? STAGES.filter((s) => MATERIAL_ONLY_STAGES.includes(s)) : STAGES;
+  const currentIdx = stages.indexOf(order.stage);
+  const n = stages.length;
 
   const detailRows: { label: string; value: string }[] = [
     { label: t('orderTrackingOrderId'), value: `#${order.id}` },
@@ -72,13 +76,13 @@ export default function OrderTracking() {
       {/* Production journey */}
       <Txt style={{ fontSize: 14, fontWeight: '600', marginTop: 24, marginBottom: 14 }}>{st.ui('journey')}</Txt>
       <View>
-        {STAGES.map((stage, i) => {
+        {stages.map((stage, i) => {
           const isEvent = EVENT_STAGES.includes(stage);
           const isCurrent = i === currentIdx;
           const done = i < currentIdx || (isCurrent && isEvent); // tick
           const active = isCurrent && !isEvent; // in progress
           const reached = i <= currentIdx;
-          const Icon = STAGE_ICONS[i] ?? ClipboardCheck;
+          const Icon = STAGE_ICONS[STAGES.indexOf(stage)] ?? ClipboardCheck;
           const date = order.stageDates?.[stage] ?? (stage === 'Confirmed' ? order.placedOn : undefined);
           const last = i === n - 1;
           return (
@@ -135,6 +139,9 @@ export default function OrderTracking() {
       ) : (
         <Button fullWidth style={{ marginTop: 16 }} onPress={() => navigate(`/delivery-confirmation/${order.id}`)}>{t('orderTrackingConfirmDelivery')}</Button>
       )}
+
+      {/* NEW: rate & review once the outfit is delivered */}
+      <ReviewBlock order={order} />
 
       {suggestions.length > 0 && (
         <View style={{ marginTop: 32 }}>

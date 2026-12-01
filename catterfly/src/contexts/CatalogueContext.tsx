@@ -1,8 +1,10 @@
 // LOCATION: src/contexts/CatalogueContext.tsx   (REPLACE the existing file)
+// CHANGE: search now also matches a design's fabricType (Cotton / Cotton Silk / Linen).
+// CHANGE: search also matches colour names; new "Offers & discounts" filter (designs whose price is below their MRP).
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { designs as seedDesigns } from '../data/designs';
 import { fabricCatalogue } from '../data/customize';
-import { baseIdForColour } from '../data/colors';
+import { baseIdForColour, colorById } from '../data/colors';
 import type { Design, DesignCategory } from '../types';
 
 /** Price bands shown in the filter sheet. Add/edit freely. `max: null` = no upper limit. */
@@ -23,10 +25,11 @@ export interface DesignFilters {
   price: string[]; // PRICE_BANDS ids
   trendingOnly: boolean;
   bridalOnly: boolean;
+  offersOnly: boolean;
 }
 export type ListFilterKey = 'neck' | 'sleeve' | 'occasion' | 'fabric' | 'colour' | 'style' | 'price';
 
-export const EMPTY_FILTERS: DesignFilters = { neck: [], sleeve: [], occasion: [], fabric: [], colour: [], style: [], price: [], trendingOnly: false, bridalOnly: false };
+export const EMPTY_FILTERS: DesignFilters = { neck: [], sleeve: [], occasion: [], fabric: [], colour: [], style: [], price: [], trendingOnly: false, bridalOnly: false, offersOnly: false };
 
 /** Filter values that actually exist in the catalogue — grows automatically as designs are added. */
 export interface Facets {
@@ -51,7 +54,7 @@ interface CatalogueState {
   filters: DesignFilters;
   facets: Facets;
   toggleFilter: (key: ListFilterKey, value: string) => void;
-  setFlag: (key: 'trendingOnly' | 'bridalOnly', value: boolean) => void;
+  setFlag: (key: 'trendingOnly' | 'bridalOnly' | 'offersOnly', value: boolean) => void;
   clearFilters: () => void;
   /** Number of active filters (not counting the category tab or search text). */
   activeFilterCount: number;
@@ -61,12 +64,13 @@ const CatalogueContext = createContext<CatalogueState | undefined>(undefined);
 
 const uniq = (xs: (string | undefined)[]) => Array.from(new Set(xs.filter((x): x is string => !!x))).sort((a, b) => a.localeCompare(b));
 const hasAny = (have: string[] | undefined, want: string[]) => want.length === 0 || (have ?? []).some((h) => want.includes(h));
+const isOnOffer = (d: Design) => !!d.mrp && d.mrp > d.price;
 const isBridal = (d: Design) => d.category === 'Bridal' || (d.occasions ?? []).includes('Bridal');
 
 function matchesQuery(d: Design, q: string) {
   const needle = q.trim().toLowerCase();
   if (!needle) return true;
-  const hay = [d.name, d.designCode, d.category, d.suitableGarment, d.neck, d.sleeve, ...d.tags, ...(d.occasions ?? []), ...(d.style ?? [])];
+  const hay = [d.name, d.designCode, d.category, d.suitableGarment, d.fabricType, d.neck, d.sleeve, ...d.tags, ...(d.occasions ?? []), ...(d.style ?? []), ...(d.colorIds ?? []).map((id) => colorById(id)?.name)];
   return hay.some((h) => !!h && h.toLowerCase().includes(needle));
 }
 
@@ -103,6 +107,7 @@ export function CatalogueProvider({ children }: { children: ReactNode }) {
       if (bands.length && !bands.some((b) => d.price >= b.min && (b.max === null || d.price < b.max))) return false;
       if (filters.trendingOnly && !d.trending) return false;
       if (filters.bridalOnly && !isBridal(d)) return false;
+      if (filters.offersOnly && !isOnOffer(d)) return false;
       return true;
     });
   }, [query, activeCategory, filters]);
@@ -112,12 +117,12 @@ export function CatalogueProvider({ children }: { children: ReactNode }) {
   const toggleFilter = useCallback((key: ListFilterKey, value: string) => {
     setFilters((f) => ({ ...f, [key]: f[key].includes(value) ? f[key].filter((v) => v !== value) : [...f[key], value] }));
   }, []);
-  const setFlag = useCallback((key: 'trendingOnly' | 'bridalOnly', value: boolean) => setFilters((f) => ({ ...f, [key]: value })), []);
+  const setFlag = useCallback((key: 'trendingOnly' | 'bridalOnly' | 'offersOnly', value: boolean) => setFilters((f) => ({ ...f, [key]: value })), []);
   const clearFilters = useCallback(() => setFilters(EMPTY_FILTERS), []);
 
   const activeFilterCount =
     filters.neck.length + filters.sleeve.length + filters.occasion.length + filters.fabric.length + filters.colour.length + filters.style.length + filters.price.length +
-    (filters.trendingOnly ? 1 : 0) + (filters.bridalOnly ? 1 : 0);
+    (filters.trendingOnly ? 1 : 0) + (filters.bridalOnly ? 1 : 0) + (filters.offersOnly ? 1 : 0);
 
   return (
     <CatalogueContext.Provider

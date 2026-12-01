@@ -13,7 +13,7 @@ import { APPOINTMENT_FEES } from '../components/AppointmentPayment';
 import { useCart } from '../contexts/CartContext';
 import { useMeasurement } from '../contexts/MeasurementContext';
 import { useLanguage } from '../contexts/LanguageContext';
-import { useLocation, useNavigate } from '../nav/router';
+import { useLocation, useNavigate, useSearchParams } from '../nav/router';
 import { C, gld, ink, shadow } from '../theme';
 import { Button, Txt } from '../ui';
 
@@ -94,7 +94,9 @@ export default function AppointmentConfirmed() {
   const { bookings, setBookingStatus } = useMeasurement();
   const { selectedDesign } = useCart();
 
-  const id = (location.state as { id?: string } | undefined)?.id;
+  const [query] = useSearchParams();
+  // booking id comes from the navigation state (just booked) or from the notification link (?id=…)
+  const id = (location.state as { id?: string } | undefined)?.id ?? query.get('id') ?? undefined;
   const booking = bookings.find((b) => b.id === id) ?? bookings.find((b) => b.mode !== 'video') ?? bookings[0] ?? null;
   const status = booking?.status ?? 'approved';
   const hasDesign = !!selectedDesign;

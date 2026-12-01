@@ -1,3 +1,4 @@
+// LOCATION: src/data/measurementFields.ts   (REPLACE the existing file)
 import type { GarmentType } from '../types';
 import type { ImageSourcePropType } from 'react-native';
 import { VIDEOS } from '../lib/imageMap';
@@ -140,13 +141,42 @@ export const chudiFields: GarmentFieldDef[] = [
   { key: 'bottomOpening', point: 11, label: 'Bottom Opening (in)', shortLabel: 'Bottom Opening', unit: 'in', hint: 'Measure around the bottom opening (ghera) of the chudi.' , side: 'back' },
 ];
 
+// ---------------------------------------------------------------------------
+// TOP (LADIES) — 11 measurement points (kurti / top / shirt style upper garment).
+// ---------------------------------------------------------------------------
+export const topFields: GarmentFieldDef[] = [
+  { key: 'bust', point: 1, label: 'Bust (in)', shortLabel: 'Bust', unit: 'in', hint: 'Measure around the fullest part of your bust.', side: 'front' },
+  { key: 'waist', point: 2, label: 'Waist (in)', shortLabel: 'Waist', unit: 'in', hint: 'Measure around your natural waistline.', side: 'front' },
+  { key: 'hip', point: 3, label: 'Hip (in)', shortLabel: 'Hip', unit: 'in', hint: 'Measure around the fullest part of your hips.', side: 'front' },
+  { key: 'topLengthFront', point: 4, label: 'Top Length — Front (in)', shortLabel: 'Length (Front)', unit: 'in', hint: 'Measure from the highest point of the shoulder (at the neck) down to the desired length.', side: 'front' },
+  { key: 'frontNeckDepth', point: 5, label: 'Front Neck Depth (in)', shortLabel: 'Front Neck', unit: 'in', hint: 'Measure from the highest point of the shoulder (near the neck) down to the desired depth.', side: 'front' },
+  { key: 'sleeveLength', point: 6, label: 'Sleeve Length (in)', shortLabel: 'Sleeve', unit: 'in', hint: 'Measure from the top of the shoulder down to the desired sleeve length.', side: 'front' },
+  { key: 'shoulderWidth', point: 7, label: 'Shoulder Width (in)', shortLabel: 'Shoulder', unit: 'in', hint: 'Measure from the edge of one shoulder to the edge of the other, across the back.', side: 'back' },
+  { key: 'armhole', point: 8, label: 'Armhole (in)', shortLabel: 'Armhole', unit: 'in', hint: 'Measure around the armhole (underarm) where the sleeve will be attached.', side: 'back' },
+  { key: 'upperArm', point: 9, label: 'Upper Arm / Bicep (in)', shortLabel: 'Upper Arm', unit: 'in', hint: 'Measure around the fullest part of your upper arm.', side: 'back' },
+  { key: 'backNeckDepth', point: 10, label: 'Back Neck Depth (in)', shortLabel: 'Back Neck', unit: 'in', hint: 'Measure from the base of the neck down to the desired depth.', side: 'back' },
+  { key: 'sleeveOpening', point: 11, label: 'Sleeve Opening (in)', shortLabel: 'Sleeve Opening', unit: 'in', hint: 'Measure around your arm at the point where the sleeve will end.', side: 'back' },
+];
+
 export const fieldsByGarment: Record<GarmentType, GarmentFieldDef[]> = {
+  top: topFields,
+  chudi: chudiFields,
   blouse: blouseFields,
   pant: pantFields,
-  chudi: chudiFields,
 };
 
+/** Order the categories are shown everywhere (profile, pickers, saved list): Top, Chudi / Salwar, Blouse, Bottom Wear. */
+export const GARMENT_ORDER: GarmentType[] = ['top', 'chudi', 'blouse', 'pant'];
+
 export const garmentInfo: Record<GarmentType, GarmentInfo> = {
+  top: {
+    type: 'top',
+    title: 'Top',
+    subtitle: '11-point guide · bust, waist, length, sleeve & more',
+    guideImage: imageAsset('guide_top_full.jpg'),
+    thumbnail: imageAsset('thumb_top_front.jpg'),
+    thumbnailBack: imageAsset('thumb_top_back.jpg'),
+  },
   blouse: {
     type: 'blouse',
     title: 'Blouse',
@@ -157,7 +187,7 @@ export const garmentInfo: Record<GarmentType, GarmentInfo> = {
   },
   pant: {
     type: 'pant',
-    title: 'Pant',
+    title: 'Bottom Wear',
     subtitle: '12-point guide · waist, hip, rise & length',
     guideImage: imageAsset('guide_pant_full.jpg'),
     thumbnail: imageAsset('thumb_pant_front.jpg'),
@@ -165,7 +195,7 @@ export const garmentInfo: Record<GarmentType, GarmentInfo> = {
   },
   chudi: {
     type: 'chudi',
-    title: 'Chudi',
+    title: 'Chudi / Salwar',
     subtitle: '11-point guide · bust, waist, length & more',
     guideImage: imageAsset('guide_chudi_full.jpg'),
     thumbnail: imageAsset('thumb_chudi_front.jpg'),

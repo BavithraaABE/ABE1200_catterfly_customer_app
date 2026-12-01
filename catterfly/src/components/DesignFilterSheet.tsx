@@ -1,4 +1,5 @@
 // LOCATION: src/components/DesignFilterSheet.tsx   (REPLACE the existing file)
+// CHANGE: + "On offer" chip (Offers & discounts filter).
 import React from 'react';
 import { Pressable, View } from 'react-native';
 import { X } from 'lucide-react-native';
@@ -26,7 +27,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 const Wrap = ({ children }: { children: React.ReactNode }) => <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{children}</View>;
 
-/** Neck, Sleeve, Occasion, Fabric, Colour, Style, Price + Trending/Bridal. (Garment = the category tabs on the Designs page.) */
+/** Neck, Sleeve, Occasion, Fabric, Colour, Style, Price + Trending/Bridal/On offer. (Garment = the category tabs on the Designs page.) */
 export function DesignFilterSheet({ onClose, resultCount }: { onClose: () => void; resultCount: number }) {
   const { filters, facets, toggleFilter, setFlag, clearFilters, activeFilterCount } = useCatalogue();
 
@@ -50,6 +51,7 @@ export function DesignFilterSheet({ onClose, resultCount }: { onClose: () => voi
       <View style={{ marginTop: 14, flexDirection: 'row', gap: 8 }}>
         <Chip label="Trending" on={filters.trendingOnly} onPress={() => setFlag('trendingOnly', !filters.trendingOnly)} />
         <Chip label="Bridal" on={filters.bridalOnly} onPress={() => setFlag('bridalOnly', !filters.bridalOnly)} />
+        <Chip label="On offer" on={filters.offersOnly} onPress={() => setFlag('offersOnly', !filters.offersOnly)} />
       </View>
 
       {facets.occasion.length > 0 && <Section title="Occasion">{list('occasion', facets.occasion)}</Section>}

@@ -49,12 +49,17 @@ export function formatAddress(a: AddressFields): string {
 type Status = 'idle' | 'checking' | 'serviceable' | 'unserviceable';
 
 /**
- * options.allowUnverified = true  (used by Book Measurement)
+ * options.hideCheck = true  (used by Book Measurement)
+ *   No "Check Availability" button here: the location was already checked before the customer reached the screen,
+ *   and the caller validates the PIN itself. The form is simply complete / not complete.
+ *
+ * options.allowUnverified = true
  *   The customer is never blocked by the serviceability check. An address outside the known areas just shows a polite
  *   "our team will confirm" note, and the request goes to the admin panel where the address is approved or declined.
  */
-export function useAddressForm(initial: Partial<AddressFields> = {}, options: { allowUnverified?: boolean } = {}) {
+export function useAddressForm(initial: Partial<AddressFields> = {}, options: { allowUnverified?: boolean; hideCheck?: boolean } = {}) {
   const allowUnverified = !!options.allowUnverified;
+  const hideCheck = !!options.hideCheck;
   const { checkAddress } = useServiceability();
   const [fields, setFields] = useState<AddressFields>({ ...emptyAddress, ...initial });
   const [touched, setTouched] = useState(false);
@@ -95,8 +100,9 @@ export function useAddressForm(initial: Partial<AddressFields> = {}, options: { 
     check,
     complete,
     /** true only when every mandatory field is valid AND the address passed the serviceability check */
-    canSubmit: allowUnverified ? complete && status !== 'checking' : complete && status === 'serviceable',
+    canSubmit: hideCheck ? complete : allowUnverified ? complete && status !== 'checking' : complete && status === 'serviceable',
     allowUnverified,
+    hideCheck,
     fullAddress: formatAddress(fields),
     reset: () => {
       token.current++;
@@ -173,7 +179,7 @@ function Labeled({ label, required, error, children }: { label: string; required
 export function AddressForm({ form }: { form: AddressFormState }) {
   const s = useAddressText();
   const { language } = useLanguage();
-  const { fields, setField, touched, markTouched, status, result, check, complete, allowUnverified } = form;
+  const { fields, setField, touched, markTouched, status, result, check, complete, allowUnverified, hideCheck } = form;
   const err = (k: Required) => touched && fieldError(k, fields[k]);
   const msg = (k: Required) => (err(k) ? (k === 'pincode' ? s.pinInvalid : s.required) : false);
   const common = { onBlur: markTouched, autoCorrect: false } as const;
@@ -222,44 +228,46 @@ export function AddressForm({ form }: { form: AddressFormState }) {
       </Labeled>
 
       {/* ---- Check Serviceability ---- */}
-      <View style={{ gap: 10 }}>
-        <Button variant="outline" fullWidth disabled={status === 'checking' || fields.pincode.length !== 6} onPress={check}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <MapPin size={15} color={C.royal} />
-            <Txt style={{ color: C.royal, fontSize: 14, fontWeight: '500' }}>
-              {status === 'checking' ? s.checking : status === 'idle' ? s.check : s.recheck}
-            </Txt>
-          </View>
-        </Button>
+      {!hideCheck && (
+        <View style={{ gap: 10 }}>
+          <Button variant="outline" fullWidth disabled={status === 'checking' || fields.pincode.length !== 6} onPress={check}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <MapPin size={15} color={C.royal} />
+              <Txt style={{ color: C.royal, fontSize: 14, fontWeight: '500' }}>
+                {status === 'checking' ? s.checking : status === 'idle' ? s.check : s.recheck}
+              </Txt>
+            </View>
+          </Button>
 
-        {status === 'serviceable' && result?.area && (
-          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
-            <CheckCircle2 size={16} color={C.emerald} style={{ marginTop: 1 }} />
-            <Txt style={{ fontSize: 13, color: C.emerald, flex: 1 }}>{s.ok(language === 'ta' && result.area.cityTa ? result.area.cityTa : result.area.city, result.area.state)}</Txt>
-          </View>
-        )}
-        {status === 'unserviceable' && (allowUnverified && result?.reason !== 'invalid_pin' ? (
-          // polite, non-blocking note: the admin panel approves the address after the request is sent
-          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
-            <Info size={16} color={C.goldDark} style={{ marginTop: 1 }} />
-            <Txt style={{ fontSize: 13, color: ink(0.7), flex: 1, lineHeight: 19 }}>{s.review}</Txt>
-          </View>
-        ) : (
-          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
-            <XCircle size={16} color={C.blush} style={{ marginTop: 1 }} />
-            <Txt style={{ fontSize: 13, color: C.blush, flex: 1 }}>
-              {result?.reason === 'state_mismatch' && result.area
-                ? s.stateMismatch(result.area.state)
-                : result?.reason === 'invalid_pin'
-                  ? s.badPin
-                  : s.notServed}
-            </Txt>
-          </View>
-        ))}
-        {status === 'idle' && complete && (
-          <Txt style={{ fontSize: 12, color: ink(0.5) }}>{allowUnverified ? s.optionalCheck : s.mustCheck}</Txt>
-        )}
-      </View>
+          {status === 'serviceable' && result?.area && (
+            <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
+              <CheckCircle2 size={16} color={C.emerald} style={{ marginTop: 1 }} />
+              <Txt style={{ fontSize: 13, color: C.emerald, flex: 1 }}>{s.ok(language === 'ta' && result.area.cityTa ? result.area.cityTa : result.area.city, result.area.state)}</Txt>
+            </View>
+          )}
+          {status === 'unserviceable' && (allowUnverified && result?.reason !== 'invalid_pin' ? (
+            // polite, non-blocking note: the admin panel approves the address after the request is sent
+            <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
+              <Info size={16} color={C.goldDark} style={{ marginTop: 1 }} />
+              <Txt style={{ fontSize: 13, color: ink(0.7), flex: 1, lineHeight: 19 }}>{s.review}</Txt>
+            </View>
+          ) : (
+            <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
+              <XCircle size={16} color={C.blush} style={{ marginTop: 1 }} />
+              <Txt style={{ fontSize: 13, color: C.blush, flex: 1 }}>
+                {result?.reason === 'state_mismatch' && result.area
+                  ? s.stateMismatch(result.area.state)
+                  : result?.reason === 'invalid_pin'
+                    ? s.badPin
+                    : s.notServed}
+              </Txt>
+            </View>
+          ))}
+          {status === 'idle' && complete && (
+            <Txt style={{ fontSize: 12, color: ink(0.5) }}>{allowUnverified ? s.optionalCheck : s.mustCheck}</Txt>
+          )}
+        </View>
+      )}
     </View>
   );
 }

@@ -1,50 +1,62 @@
 // LOCATION: src/pages/Profile.tsx   (REPLACE the existing file)
+// CHANGE: NEW menu row "My Membership" (CATTERFLY Essentials / Signature) → /my-membership, with a live plan chip. Nothing else changed.
+// EARLIER: the "Payments" row opens /payments. Added the CATTERFLY Membership entry + level chip (opens /membership).
 import React, { useState } from 'react';
 import * as ImagePicker from 'expo-image-picker';
-import { ChevronRight, Camera, CreditCard, Crown, Gift, Info, LifeBuoy, LogOut, MapPin, Ruler, Settings, ShoppingBag, Sparkles, X } from 'lucide-react-native';
-import { Image, Pressable, View } from 'react-native';
+import { Award, ChevronRight, Camera, CreditCard, Crown, Gift, Heart, Info, LifeBuoy, LogOut, MapPin, Settings, ShoppingBag, Sparkles, Tag, UserRound, X } from 'lucide-react-native';
+import { Alert, Image, Pressable, View } from 'react-native';
 import { AppShell } from '../components/layout';
 import { OrnamentRule } from '../components/decor';
 import { useUser } from '../contexts/UserContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useSubscription } from '../contexts/SubscriptionContext';
+import { useMembership } from '../lib/membership';
+import { usePlanMembership } from '../contexts/MembershipPlanContext'; // NEW: Essentials / Signature
 import { useLanguage } from '../contexts/LanguageContext';
 import { useNavigate } from '../nav/router';
 import { C, gld, ink, roy, shadow } from '../theme';
 import { Field, Sheet, Txt } from '../ui';
 
-const groups = [
+// The Profile home screen follows the customer's requested 12-item navigation order.
+type MenuItem = { icon: typeof MapPin; to: string; label: string; badge?: 'plan' };
+type MenuGroup = { label: string; items: MenuItem[] };
+
+const groups: MenuGroup[] = [
   {
-    labelKey: 'myAccount' as const,
+    label: 'PROFILE',
     items: [
-      { icon: MapPin, labelKey: 'myAddresses' as const, to: '/addresses' },
-      { icon: CreditCard, labelKey: 'paymentMethods' as const, to: '/checkout' },
-      { icon: Ruler, labelKey: 'myMeasurements' as const, to: '/saved-measurements' },
+      { icon: UserRound, label: 'My Profile / Customer Preferences', to: '/customer-preferences' },
     ],
   },
   {
-    labelKey: 'shopping' as const,
+    label: 'SHOPPING & BENEFITS',
     items: [
-      { icon: ShoppingBag, labelKey: 'myOrders' as const, to: '/orders' },
-      { icon: Gift, labelKey: 'referEarn' as const, to: '/referral' },
-      { icon: Crown, labelKey: 'catterflyPlus' as const, to: '/subscription' },
+      { icon: ShoppingBag, label: 'My Orders', to: '/orders' },
+      { icon: Heart, label: 'Wishlist', to: '/wishlist' },
+      { icon: Award, label: 'CATTERFLY Membership', to: '/membership' },
+      { icon: Crown, label: 'My Membership', to: '/my-membership', badge: 'plan' }, // NEW: Essentials / Signature
+      { icon: Gift, label: 'Invite Friends', to: '/referral' },
+      { icon: Tag, label: 'Rewards and Coupons', to: '/rewards-coupons' },
+      { icon: CreditCard, label: 'Payments', to: '/payments' },
     ],
   },
   {
-    labelKey: 'more' as const,
+    label: 'ACCOUNT & SUPPORT',
     items: [
-      { icon: Info, labelKey: 'aboutUs' as const, to: '/about' },
-      { icon: Settings, labelKey: 'settings' as const, to: '/settings' },
-      { icon: LifeBuoy, labelKey: 'helpSupport' as const, to: '/help-support' }, // CHANGED (was '/profile')
+      { icon: MapPin, label: 'Manage Account and Addresses', to: '/my-account' },
+      { icon: LifeBuoy, label: 'Help Centre', to: '/help-support' },
+      { icon: Settings, label: 'Settings', to: '/settings' },
+      { icon: Info, label: 'Legal and Policies', to: '/legal-policies' },
     ],
   },
 ];
-
 export default function Profile() {
   const navigate = useNavigate();
   const { user, updateUser } = useUser();
   const { logout } = useAuth();
   const { isMember } = useSubscription();
+  const membership = useMembership();
+  const plan = usePlanMembership(); // NEW
   const { t } = useLanguage();
   const [editOpen, setEditOpen] = useState(false);
   const [nameDraft, setNameDraft] = useState(user?.name ?? '');
@@ -68,6 +80,24 @@ export default function Profile() {
     setEditOpen(false);
   };
 
+  const confirmLogout = () => {
+    Alert.alert(
+      'Log out of CATTERFLY?',
+      'Are you sure you want to log out? You will need to sign in again to access your account.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Logout',
+          style: 'destructive',
+          onPress: async () => {
+            await logout();
+            navigate('/login', { reset: true });
+          },
+        },
+      ],
+    );
+  };
+
   return (
     <AppShell header={null} contentStyle={{ paddingBottom: 24 }}>
       <View style={{ backgroundColor: C.royal, paddingTop: 48, paddingHorizontal: 20, paddingBottom: 40, borderBottomLeftRadius: 40, borderBottomRightRadius: 40, overflow: 'hidden' }}>
@@ -87,12 +117,20 @@ export default function Profile() {
             <Pressable onPress={openEditor}>
               <Txt display numberOfLines={1} style={{ color: '#fdf6ec', fontSize: 19, fontWeight: '600' }}>{user?.name}</Txt>
             </Pressable>
+            {!!user?.customerId && <Txt style={{ color: C.goldLight, fontSize: 11, fontWeight: '600', letterSpacing: 0.8, marginTop: 3 }}>ID · {user.customerId}</Txt>}
             <Txt style={{ color: 'rgba(253,246,236,0.55)', fontSize: 12, marginTop: 4 }}>{user?.phone}</Txt>
             <Txt style={{ color: 'rgba(253,246,236,0.55)', fontSize: 12 }}>{user?.email}</Txt>
           </View>
         </View>
+        {/* NEW: tap to open the CATTERFLY Membership section */}
+        <Pressable onPress={() => navigate('/membership')} style={{ marginTop: 18, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(233,201,141,0.5)', backgroundColor: 'rgba(255,255,255,0.1)', paddingLeft: 12, paddingRight: 8, paddingVertical: 7 }}>
+          <Award size={13} color={C.goldLight} />
+          <Txt style={{ fontSize: 11, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase', color: C.goldLight }}>{membership.tier.name}</Txt>
+          <Txt style={{ fontSize: 11, color: 'rgba(253,246,236,0.7)' }}>· {membership.pointsBalance.toLocaleString('en-IN')} pts</Txt>
+          <ChevronRight size={13} color="rgba(253,246,236,0.6)" />
+        </Pressable>
         {isMember && (
-          <View style={{ marginTop: 18, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 999, backgroundColor: C.goldLight, paddingHorizontal: 14, paddingVertical: 7 }}>
+          <View style={{ marginTop: 10, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 999, backgroundColor: C.goldLight, paddingHorizontal: 14, paddingVertical: 7 }}>
             <Crown size={12} color={C.royalDark} />
             <Txt style={{ fontSize: 11, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase', color: C.royalDark }}>{t('catterflyPlusMember')}</Txt>
           </View>
@@ -105,14 +143,21 @@ export default function Profile() {
       <View style={{ flex: 1, paddingHorizontal: 20, paddingTop: 16, marginTop: -24 }}>
         <View style={[{ backgroundColor: '#fff', borderRadius: 24, padding: 6 }, shadow(8, C.royalDark, 0.08)]}>
           {groups.map((group, gi) => (
-            <View key={group.labelKey} style={gi !== 0 ? { marginTop: 4, paddingTop: 10, borderTopWidth: 1, borderTopColor: gld(0.1) } : undefined}>
-              <Txt style={{ paddingHorizontal: 14, paddingTop: 6, paddingBottom: 4, fontSize: 10, fontWeight: '600', letterSpacing: 1.6, textTransform: 'uppercase', color: gld(0.8) }}>{t(group.labelKey)}</Txt>
-              {group.items.map(({ icon: Icon, labelKey, to }) => (
-                <Pressable key={labelKey} onPress={() => navigate(to)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 13, borderRadius: 16 }}>
+            <View key={group.label} style={gi !== 0 ? { marginTop: 4, paddingTop: 10, borderTopWidth: 1, borderTopColor: gld(0.1) } : undefined}>
+              <Txt style={{ paddingHorizontal: 14, paddingTop: 6, paddingBottom: 4, fontSize: 10, fontWeight: '600', letterSpacing: 1.6, textTransform: 'uppercase', color: gld(0.8) }}>{group.label}</Txt>
+              {group.items.map(({ icon: Icon, label, to, badge }) => (
+                <Pressable key={to} onPress={() => navigate(to)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 13, borderRadius: 16 }}>
                   <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: gld(0.12), alignItems: 'center', justifyContent: 'center' }}>
                     <Icon size={15} color={C.goldDark} strokeWidth={1.5} />
                   </View>
-                  <Txt style={{ flex: 1, fontSize: 14, fontWeight: '500' }}>{t(labelKey)}</Txt>
+                  <Txt style={{ flex: 1, fontSize: 14, fontWeight: '500' }}>{label}</Txt>
+                  {badge === 'plan' && (
+                    <View style={{ borderRadius: 999, backgroundColor: plan.isSignature ? C.goldLight : gld(0.14), paddingHorizontal: 9, paddingVertical: 3 }}>
+                      <Txt style={{ fontSize: 10, fontWeight: '700', letterSpacing: 0.5, color: plan.isSignature ? C.royalDark : C.goldDark }}>
+                        {plan.isSignature ? 'SIGNATURE' : plan.status === 'Expired' ? 'EXPIRED' : 'ESSENTIALS'}
+                      </Txt>
+                    </View>
+                  )}
                   <ChevronRight size={15} color={roy(0.25)} />
                 </Pressable>
               ))}
@@ -120,9 +165,14 @@ export default function Profile() {
           ))}
         </View>
 
-        <Pressable onPress={() => { logout(); navigate('/login', { reset: true }); }} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 24, paddingVertical: 12 }}>
-          <LogOut size={15} color={C.blush} />
-          <Txt style={{ color: C.blush, fontSize: 14, fontWeight: '500' }}>{t('logout')}</Txt>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('logout')}
+          onPress={confirmLogout}
+          style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, marginTop: 24, marginBottom: 8, paddingVertical: 15, paddingHorizontal: 18, borderRadius: 16, borderWidth: 1, borderColor: 'rgba(190,65,82,0.24)', backgroundColor: 'rgba(190,65,82,0.08)' }}
+        >
+          <LogOut size={17} color={C.blush} />
+          <Txt style={{ color: C.blush, fontSize: 14, fontWeight: '700', letterSpacing: 0.3 }}>{t('logout')}</Txt>
         </Pressable>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 4 }}>
           <Sparkles size={10} color={ink(0.25)} />

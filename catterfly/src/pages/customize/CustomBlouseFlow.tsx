@@ -1,7 +1,11 @@
 // LOCATION: src/pages/customize/CustomBlouseFlow.tsx   (REPLACE the existing file)
-import React, { useMemo, useState } from 'react';
+// CHANGE (15.1 Save & Resume): work type, fabric, measurement method and the current step are autosaved as a draft (lib/shopStitchDraft.ts). If the customer
+//   leaves midway, the tailoring gate offers "Resume" and this flow re-opens where they stopped (the design-preview allowance key is kept too). The draft is
+//   removed when the blouse goes to the cart / the order starts. A sold-out fabric is not restored — the customer is sent back to pick another.
+// CHANGE: "Generate preview" now checks the customer's design-preview allowance (Essentials / Signature, per order) before it runs and records each use.
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronLeft, Sparkles, SlidersHorizontal, Wand2 } from 'lucide-react-native';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Alert, Pressable, ScrollView, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -9,7 +13,9 @@ import { blouseWorkTypes, measurementOptions, measurementOptionFor, generateBlou
 import { ColorFilterSheet } from '../../components/catalog';
 import { OptionCard, MeasurementMethodTile, SelectionSummaryRow, WorkTypeCarousel, GeneratedLookGallery, StepProgress } from '../../components/customize';
 import { useCart } from '../../contexts/CartContext';
+import { usePlanMembership } from '../../contexts/MembershipPlanContext'; // NEW: design-preview limit
 import { useMaterials } from '../../contexts/MaterialContext';
+import { getResumeDraft, useShopStitchDraft } from '../../lib/shopStitchDraft'; // NEW: save & resume (15.1)
 import { materialToOption } from '../../lib/materialCatalogue';
 import type { Design } from '../../types';
 import { useLanguage } from '../../contexts/LanguageContext';
@@ -27,12 +33,19 @@ export default function CustomBlouseFlow() {
   const navigate = useNavigate();
   const insets = useSafeAreaInsets();
   const { t } = useLanguage();
-  const [stepIndex, setStepIndex] = useState(STEP_WORK_TYPE);
-  const [workType, setWorkType] = useState<BlouseWorkType | null>(null);
+  // NEW (15.1): a saved draft handed over by the tailoring gate ("Resume where I left off")
+  const resumeDraft = useRef(getResumeDraft('blouse')).current;
+  const draftStore = useShopStitchDraft('blouse');
+  const draftWorkType = resumeDraft ? blouseWorkTypes.find((w) => w.id === resumeDraft.selectionIds['workType']) ?? null : null;
+  const [stepIndex, setStepIndex] = useState(() => {
+    if (!resumeDraft || !draftWorkType) return STEP_WORK_TYPE;
+    return resumeDraft.stepKey === 'review' ? STEP_REVIEW : resumeDraft.stepKey === 'measurement' ? STEP_MEASUREMENT : resumeDraft.stepKey === 'fabric' ? STEP_FABRIC : STEP_WORK_TYPE;
+  });
+  const [workType, setWorkType] = useState<BlouseWorkType | null>(draftWorkType);
   const [pendingWorkTypeId, setPendingWorkTypeId] = useState<string | null>(null);
   const [fabric, setFabric] = useState<FabricOption | null>(null);
   const [pendingFabricId, setPendingFabricId] = useState<string | null>(null);
-  const [measurement, setMeasurement] = useState<MeasurementMethod | null>(null);
+  const [measurement, setMeasurement] = useState<MeasurementMethod | null>((resumeDraft?.measurement as MeasurementMethod | null) ?? null);
   const [pendingMeasurement, setPendingMeasurement] = useState<MeasurementMethod | null>(null);
   const [generating, setGenerating] = useState(false);
   const [views, setViews] = useState<AngleResult[]>([]);
@@ -43,6 +56,20 @@ export default function CustomBlouseFlow() {
   const materialOptions = useMemo(() => materials.map(materialToOption), [materials]);
   // Materials suited to the chosen work type — always from the live Admin catalogue.
   const fabricsForWork = (wt: BlouseWorkType): FabricOption[] => materialOptions.filter((o) => !!o.fabricId && wt.fabricIds.includes(o.fabricId));
+
+  // NEW (15.1): put the saved fabric back once the live catalogue has loaded (a sold-out / removed one sends the customer back to the fabric step)
+  const fabricRestored = useRef(false);
+  useEffect(() => {
+    const id = resumeDraft?.selectionIds['fabric'];
+    if (!id || !draftWorkType || fabricRestored.current || materialStatus !== 'ready') return;
+    fabricRestored.current = true;
+    const option = fabricsForWork(draftWorkType).find((f) => f.id === id || f.materialId === id);
+    if (option && !option.unavailable) { setFabric(option); return; }
+    if (stepIndex > STEP_FABRIC) {
+      setStepIndex(STEP_FABRIC);
+      Alert.alert('Material no longer available', `${resumeDraft?.materialName ?? 'The fabric you chose'} is sold out or has been removed. Please pick another fabric.`);
+    }
+  }, [materialStatus, materialOptions]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggleColor = (id: string) => setSelectedColorIds((prev) => (prev.includes(id) ? prev.filter((c) => c !== id) : [...prev, id]));
   const toggleFabricName = (name: string) => setSelectedFabricNames((prev) => (prev.includes(name) ? prev.filter((n) => n !== name) : [...prev, name]));
@@ -87,8 +114,16 @@ export default function CustomBlouseFlow() {
     setPendingMeasurement(null);
     setStepIndex(index);
   };
+  // NEW: design-preview allowance (Essentials 3 / Signature 5 per order — Admin-configurable). The key stands in for the order until it is placed.
+  const plan = usePlanMembership();
+  const draftKey = useRef(resumeDraft?.draftKey ?? `DRAFT-${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`);
   const generate = async () => {
     if (!workType || !fabric) return;
+    const gate = plan.tryUse('preview', draftKey.current); // NEW: checks the limit and records this preview
+    if (!gate.ok) {
+      Alert.alert('Design preview limit reached', gate.message);
+      return;
+    }
     setGenerating(true);
     setViews([]);
     await generateBlousePreview(workType, fabric, measurement, (result) => {
@@ -96,6 +131,24 @@ export default function CustomBlouseFlow() {
     });
     setGenerating(false);
   };
+
+  // NEW (15.1): autosave the draft (debounced) and once more when the customer leaves; stopped for good once the blouse is in the cart / ordered.
+  const draftDone = useRef(false);
+  const latestDraft = useRef<Parameters<typeof draftStore.save>[0] | null>(null);
+  useEffect(() => {
+    if (draftDone.current) return;
+    const selectionIds: Record<string, string> = {};
+    if (workType) selectionIds.workType = workType.id;
+    // while the saved fabric is still being re-loaded keep what was saved instead of erasing it
+    const fabricId = fabric?.id ?? (!fabricRestored.current ? resumeDraft?.selectionIds['fabric'] : undefined);
+    if (fabricId) selectionIds.fabric = fabricId;
+    const stepKey = stepIndex === STEP_REVIEW ? 'review' : stepIndex === STEP_MEASUREMENT ? 'measurement' : stepIndex === STEP_FABRIC ? 'fabric' : 'workType';
+    latestDraft.current = { materialId: fabric?.materialId, materialName: fabric?.name ?? resumeDraft?.materialName, selectionIds, uploadKeys: [], measurement, stepKey, draftKey: draftKey.current };
+    const timer = setTimeout(() => { if (latestDraft.current && !draftDone.current) draftStore.save(latestDraft.current); }, 500);
+    return () => clearTimeout(timer);
+  }, [workType, fabric, measurement, stepIndex]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { if (latestDraft.current && !draftDone.current) draftStore.save(latestDraft.current); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const finishDraft = () => { draftDone.current = true; latestDraft.current = null; draftStore.clear(); };
 
   const gem = workType?.gemColor ?? '#d4a661';
   const title = stepIndex === STEP_WORK_TYPE ? t('blouseChooseWork') : stepIndex === STEP_FABRIC ? t('blouseChooseFabric') : stepIndex === STEP_MEASUREMENT ? t('kurtiMeasurementsTitle') : t('blouseReview');
@@ -221,7 +274,7 @@ export default function CustomBlouseFlow() {
       )}
 
       {stepIndex === STEP_REVIEW && workType && fabric && (
-        <BlouseReviewStep workType={workType} fabric={fabric} measurement={measurement} onEditStep={editStep} onBack={() => navigate(-1)} generating={generating} views={views} onGenerate={generate} />
+        <BlouseReviewStep onDraftDone={finishDraft} workType={workType} fabric={fabric} measurement={measurement} onEditStep={editStep} onBack={() => navigate(-1)} generating={generating} views={views} onGenerate={generate} />
       )}
     </View>
   );
@@ -236,7 +289,10 @@ function BlouseReviewStep({
   generating,
   views,
   onGenerate,
+  onDraftDone,
 }: {
+  /** NEW (15.1): the blouse went to the cart / the order started -> the saved draft is no longer needed */
+  onDraftDone: () => void;
   workType: BlouseWorkType;
   fabric: FabricOption;
   measurement: MeasurementMethod | null;
@@ -270,8 +326,8 @@ function BlouseReviewStep({
         onRegenerate={() => { setAddedDesign(null); onGenerate(); }}
         onBack={onBack}
         backLabel={t('blouseBackToCustomBlouse')}
-        onOrder={async () => { if (!(await ensureInStock(fabric.materialId))) return; selectDesign(addedDesign ?? makeDesign()); navigate('/serviceability'); }}
-        onAddToCart={async () => { if (!(await ensureInStock(fabric.materialId))) return; const d = makeDesign(); addToCart(d); setAddedDesign(d); }}
+        onOrder={async () => { if (!(await ensureInStock(fabric.materialId))) return; selectDesign(addedDesign ?? makeDesign()); onDraftDone(); navigate('/serviceability'); }}
+        onAddToCart={async () => { if (!(await ensureInStock(fabric.materialId))) return; const d = makeDesign(); addToCart(d); setAddedDesign(d); onDraftDone(); }}
         inCart={!!addedDesign && isInCart(addedDesign.id)}
         onViewCart={() => navigate('/cart')}
       />

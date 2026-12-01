@@ -1,4 +1,8 @@
-// LOCATION: src/lib/orderSummary.ts   (NEW file)
+// LOCATION: src/lib/orderSummary.ts   (REPLACE the existing file)
+// CHANGE (criterion 20 · Admin pricing): PRICING now lives in lib/adminConfig.ts (Admin `pricing_config`), re-exported from here; useOrderSummary re-computes when it changes.
+// CHANGE (criterion 16 · per-item measurement): the summary names the measurement profile bound to THIS item (Design.measurementRef) before falling back to the shared confirmed list.
+// NEEDS: src/lib/adminConfig.ts (new), src/types/index.ts (updated).
+// CHANGE: 'Order Material Only' (orderMode === 'material') -> no stitching charge, no measurements, no rep visit.
 // One place that works out every line of the order summary, so Cart and Checkout always show the same numbers.
 import { useMemo } from 'react';
 import type { Design } from '../types';
@@ -6,19 +10,14 @@ import { useMaterials } from '../contexts/MaterialContext';
 import { useMeasurement } from '../contexts/MeasurementContext';
 import { useCart } from '../contexts/CartContext';
 import { useLanguage } from '../contexts/LanguageContext';
+import { PRICING, usePricingVersion } from './adminConfig'; // NEW: Admin-managed charges
 
 /**
- * >>> EDIT YOUR CHARGES HERE <<<
- * Today the design price already covers material + stitching + delivery, so the extra charges are 0
- * (they show as "Included" / "Free"). If you start charging them separately, just change the numbers:
- * they are added to the total automatically in Cart AND Checkout.
+ * Charges now come from the Admin app (lib/adminConfig.ts -> table `pricing_config`). The defaults in that file are what the app
+ * used before (stitching / delivery / rep visit = 0, GST 5% included). Re-exported here so every existing
+ * `import { PRICING } from '../lib/orderSummary'` keeps working unchanged.
  */
-export const PRICING = {
-  stitching: 0,      // ₹ per garment
-  delivery: 0,       // ₹ per order (0 = Free)
-  repVisit: 0,       // ₹ for a doorstep representative visit (0 = Free)
-  gstRate: 0.05,     // GST %, treated as INCLUDED in the price (shown for information, not added again)
-};
+export { PRICING };
 
 /** Tamil for the English data values that appear on the summary (garments, categories, units, payment methods). */
 const TA_WORDS: Record<string, string> = {
@@ -38,7 +37,7 @@ export function useLocalize() {
   return (v: string) => localize(language, v);
 }
 
-export type MeasurementKind = 'saved' | 'representative' | 'pending';
+export type MeasurementKind = 'saved' | 'representative' | 'pending' | 'none';
 
 export interface OrderSummary {
   designId: string;
@@ -61,11 +60,21 @@ export interface OrderSummary {
   total: number;
 }
 
-export function useOrderSummary(design: Design | null | undefined, quantity = 1, discountPct = 0): OrderSummary | null {
+export interface SummaryExtras {
+  /** flat ₹ off from a redeemed membership voucher */
+  voucherRupees?: number;
+  /** membership / voucher free delivery */
+  freeDelivery?: boolean;
+}
+
+export function useOrderSummary(design: Design | null | undefined, quantity = 1, discountPct = 0, extras: SummaryExtras = {}): OrderSummary | null {
+  const voucherRupees = extras.voucherRupees ?? 0;
+  const freeDelivery = !!extras.freeDelivery;
   const { getMaterial } = useMaterials();
-  const { booking: latest, savedMeasurements } = useMeasurement();
-  const { measurementOption } = useCart();
+  const { booking: latest, confirmedMeasurements } = useMeasurement();
+  const { measurementOption, orderMode } = useCart();
   const { language } = useLanguage();
+  const pricingVersion = usePricingVersion(); // NEW: re-compute when Admin changes the charges
 
   return useMemo(() => {
     if (!design) return null;
@@ -86,23 +95,29 @@ export function useOrderSummary(design: Design | null | undefined, quantity = 1,
     const repBooking = booking && booking.mode !== 'video' ? booking : null;
     let measurementKind: MeasurementKind = 'pending';
     let measurementLabel = ta ? 'நிலுவையில் உள்ளது' : 'Pending';
-    if (repBooking) {
+    const materialOnly = orderMode === 'material' && design.category === 'Chudi';
+    if (materialOnly) {
+      // Order Material Only: unstitched fabric, so no measurements and no representative visit
+      measurementKind = 'none';
+      measurementLabel = ta ? 'பொருந்தாது (துணி மட்டும்)' : 'Not applicable (material only)';
+    } else if (repBooking) {
       measurementKind = 'representative';
       measurementLabel = ta ? 'பிரதிநிதி அளவீடு' : 'Representative measurement';
-    } else if (measurementOption !== 'book' && savedMeasurements.length > 0) {
+    } else if (measurementOption !== 'book' && (design.measurementRef || confirmedMeasurements.length > 0)) {
+      // only measurements the customer confirmed are used for the order — THIS item's own profile wins over the shared list
       measurementKind = 'saved';
-      measurementLabel = `${ta ? 'சேமிக்கப்பட்டது' : 'Saved'} · ${savedMeasurements[0].name}`;
+      measurementLabel = `${ta ? 'சேமிக்கப்பட்டது' : 'Saved'} · ${design.measurementRef ? design.measurementRef.name : confirmedMeasurements.map((m) => m.name).join(', ')}`;
     }
 
-    const repVisit = repBooking
+    const repVisit = repBooking && !materialOnly
       ? { date: repBooking.date, slot: repBooking.timeSlot, awaitingApproval: repBooking.status === 'pending' }
       : null;
 
     // ---- Money ----
-    const stitching = PRICING.stitching * qty;
-    const delivery = PRICING.delivery;
+    const stitching = materialOnly ? 0 : PRICING.stitching * qty;
+    const delivery = freeDelivery ? 0 : PRICING.delivery;
     const repVisitCharge = repVisit ? PRICING.repVisit : 0;
-    const discount = Math.round(amount * discountPct);
+    const discount = Math.min(amount, Math.round(amount * discountPct) + voucherRupees);
     const total = Math.max(0, amount + stitching + delivery + repVisitCharge - discount);
     const taxIncluded = Math.round(total - total / (1 + PRICING.gstRate));
 
@@ -124,7 +139,7 @@ export function useOrderSummary(design: Design | null | undefined, quantity = 1,
       taxIncluded,
       total,
     };
-  }, [design, quantity, discountPct, getMaterial, latest, savedMeasurements, measurementOption, language]);
+  }, [design, quantity, discountPct, voucherRupees, freeDelivery, getMaterial, latest, confirmedMeasurements, measurementOption, orderMode, language, pricingVersion]);
 }
 
 export const rupee = (n: number) => `₹${n.toLocaleString('en-IN')}`;

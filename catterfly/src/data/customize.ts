@@ -27,6 +27,14 @@ export interface CustomOption {
   fabricType?: string;
   /** Colour name(s) shown to the customer. */
   colourLabel?: string;
+  /** Every catalogue image, with `image` retained as the primary image. */
+  images?: string[];
+  /** Catalogue attributes shared by Shop Materials and Shop & Stitch. */
+  fabricCategory?: string;
+  printType?: string;
+  mrp?: number;
+  quantity?: number;
+  lowStockAt?: number;
   price?: number;
   priceUnit?: string;
   availability?: 'in_stock' | 'low_stock' | 'out_of_stock';
@@ -271,7 +279,29 @@ export const kurtiSteps: KurtiStep[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// Measurement methods (shared by both flows)
+// Chudi customization steps
+// A chudi set = kurta top + pant, so it reuses the kurti catalogue photos
+// (pattern / neckline / back neck / sleeve / pant) under chudi wording.
+// Order shown to the customer: fabric -> pattern -> neckline -> back neck -> sleeve -> pant.
+// ---------------------------------------------------------------------------
+
+function kurtiStepByKey(key: string): KurtiStep {
+  const step = kurtiSteps.find((s) => s.key === key);
+  if (!step) throw new Error(`Unknown kurti step: ${key}`);
+  return step;
+}
+
+export const chudiSteps: KurtiStep[] = [
+  { ...kurtiStepByKey('fabric'), subtitle: 'Pick the fabric that will bring your chudi set to life.' },
+  { ...kurtiStepByKey('silhouette'), title: 'Choose Your Pattern', subtitle: 'The overall cut and shape of your chudi top.' },
+  { ...kurtiStepByKey('neckline'), subtitle: 'The neckline sets the whole tone of your chudi.' },
+  { ...kurtiStepByKey('back'), title: 'Choose Your Back Neck', subtitle: 'A little detail at the back goes a long way.' },
+  { ...kurtiStepByKey('sleeve'), subtitle: 'Pick a sleeve style to match your neckline.' },
+  { ...kurtiStepByKey('bottom'), title: 'Choose Your Pant', subtitle: 'Pick the pant style to pair with your chudi top.' },
+];
+
+// ---------------------------------------------------------------------------
+// Measurement methods (shared by all flows)
 // ---------------------------------------------------------------------------
 
 export const measurementOptions: MeasurementOption[] = [
@@ -547,12 +577,80 @@ export async function generateKurtiPreview(
   return { views };
 }
 
+/** The catalogue chudi a customer already picked (its own material) — used instead of the "Choose Your Fabric" step. */
+export interface ChudiBaseMaterial {
+  name: string;
+  /** catalogue photo filenames of that chudi (model photo, boxed material ...) */
+  images: string[];
+}
+
+export async function generateChudiPreview(
+  selections: Record<string, CustomOption>,
+  _measurement: MeasurementMethod | null,
+  onAngleComplete?: (result: AngleResult, index: number, total: number) => void,
+  baseMaterial?: ChudiBaseMaterial | null,
+): Promise<PreviewResult> {
+  const fallbackImage = resolveCatalogImage(
+    selections['silhouette']?.image ?? selections['fabric']?.image ?? baseMaterial?.images[0] ?? 'custom_kuthi.png',
+  );
+
+  const chosenSteps = chudiSteps.filter((step) => selections[step.key]);
+
+  const baseReferences: ReferenceImage[] = (baseMaterial?.images ?? []).filter(Boolean).map((img, i) => ({
+    url: resolveCatalogImage(img),
+    label: `Chosen chudi material "${baseMaterial!.name}" (${i + 1}) — use this exact fabric colour, print and texture for the whole set`,
+  }));
+
+  const references: ReferenceImage[] = [...baseReferences, ...chosenSteps.map((step) => {
+    const option = selections[step.key];
+    return {
+      url: resolveCatalogImage(option.image),
+      label: `${step.title.replace(/^Choose Your /i, '')}: ${option.name}`,
+    };
+  })];
+
+  const describedChoices = [
+    baseMaterial ? `Fabric: ${baseMaterial.name} (the exact material shown in the chosen-material reference photos)` : '',
+    ...chosenSteps.map((step) => `${step.title.replace(/^Choose Your /i, '')}: ${selections[step.key].name}`),
+  ]
+    .filter(Boolean)
+    .join('; ');
+
+  const backChoice = selections['back']?.name;
+
+  const basePrompt = [
+    'Create ONE professional e-commerce catalogue photograph of a complete chudi (salwar) set —',
+    'a kurta top together with its matching pant — displayed on a plain full-length dress-form mannequin,',
+    'on a clean neutral studio background, sharp detail. Show the whole set from the neckline down to the pant hem.',
+    `Reproduce each selected element EXACTLY as shown in its reference photo — same pattern, shape,`,
+    `and placement, not a loosely inspired version — combined into one cohesive, well-fitted outfit: ${describedChoices}.`,
+    'Blend the fabric, pattern (top cut), neckline (including any neckline detailing), sleeve, back neck detail,',
+    'and pant seamlessly into one finished chudi set made from the chosen fabric — not a collage of the separate',
+    'references. This is a precise visual reproduction for a customer to approve before stitching, so every',
+    'selected design detail must be immediately recognisable as the exact one chosen, not a generic approximation.',
+    backChoice
+      ? `The back of the chudi top must clearly and unmistakably show the selected "${backChoice}" back neck design.`
+      : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const views = await generateAngleViews(references, basePrompt, fallbackImage, onAngleComplete);
+  return { views };
+}
+
 /** Starting prices for made-to-order designs (₹). Adjust to your real pricing. */
-export const CUSTOM_BASE_PRICE = { Blouse: 1499, Kurti: 1299 } as const;
+export const CUSTOM_BASE_PRICE = { Blouse: 1499, Kurti: 1299, Chudi: 1599 } as const;
+
+const CUSTOM_GRADIENT = {
+  Blouse: 'from-amber-200 to-rose-300',
+  Kurti: 'from-violet-200 to-pink-300',
+  Chudi: 'from-gold-light to-royal-light',
+} as const;
 
 /** Turns a finished customization into a normal `Design` so it can go through the cart / order flow. */
 export function buildCustomDesign(
-  category: 'Blouse' | 'Kurti',
+  category: 'Blouse' | 'Kurti' | 'Chudi',
   name: string,
   details: { label: string; value: string; image?: string; materialId?: string }[],
   views: AngleResult[],
@@ -563,7 +661,7 @@ export function buildCustomDesign(
     category,
     price: CUSTOM_BASE_PRICE[category],
     tags: ['Custom'],
-    gradient: category === 'Blouse' ? 'from-amber-200 to-rose-300' : 'from-violet-200 to-pink-300',
+    gradient: CUSTOM_GRADIENT[category],
     isCustom: true,
     customImageUri: views[0]?.image,
     customDetails: details,

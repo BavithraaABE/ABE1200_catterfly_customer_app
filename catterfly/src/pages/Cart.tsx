@@ -1,12 +1,12 @@
-// LOCATION: src/pages/Cart.tsx   (REPLACE the existing file)
 import React, { useState } from 'react';
-import { ChevronRight, ClipboardList, Eye, Minus, Plus, ShoppingCart, Trash2, X } from 'lucide-react-native';
-import { Image, Modal, Pressable, ScrollView, View } from 'react-native';
+import { ChevronRight, ClipboardList, Eye, ShoppingCart, X } from 'lucide-react-native';
+import { Alert, Image, Modal, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { resolveCatalogImage } from '../lib/catalogImages';
 import type { Design } from '../types';
 import { AppShell } from '../components/layout';
-import { DesignThumb } from '../components/catalog';
+import { MaterialCartCard, StitchCartCard } from '../components/CartItemCards'; // NEW: item-level cards
+import { cartItemKind, cartSummary } from '../lib/cartItems'; // NEW
 import { useCart } from '../contexts/CartContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useNavigate } from '../nav/router';
@@ -16,7 +16,7 @@ import { Button, Card, Sheet, Txt } from '../ui';
 
 export default function Cart() {
   const navigate = useNavigate();
-  const { items, cartTotal, updateQuantity, removeFromCart, selectDesign } = useCart();
+  const { items, updateQuantity, removeFromCart, selectDesign, setOrderMode, setMeasurementOption } = useCart();
   const { t } = useLanguage();
   const insets = useSafeAreaInsets();
   const [viewing, setViewing] = useState<Design | null>(null);
@@ -24,14 +24,26 @@ export default function Cart() {
   // Tap menu: "View this design" / "View order summary"
   const [menuFor, setMenuFor] = useState<Design | null>(null);
   const openMenu = (d: Design) => setMenuFor(d);
+  const summary = cartSummary(items);
+  const confirmRemove = (d: Design) =>
+    Alert.alert('Remove from cart?', d.name, [{ text: 'Keep', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => removeFromCart(d.id) }]);
+  // Edit customisation: reopens the customise flow with THIS item's choices (and uploads) filled in. Catalogue designs reopen their design page.
+  const editCustomisation = (d: Design) => (d.customSelection ? navigate(`/customize/chudi?edit=${encodeURIComponent(d.id)}`) : d.isCustom ? setViewing(d) : navigate(`/designs/${d.id}`));
 
   // Custom (customer-built) designs have no catalogue page, so show their own detail view.
-  const openDesign = (d: Design) => (d.isCustom ? setViewing(d) : navigate(`/designs/${d.id}`));
+  const openDesign = (d: Design) => (d.isCustom ? setViewing(d) : d.isMaterialPurchase && d.materialId ? navigate(`/materials/${d.materialId}`) : navigate(`/designs/${d.id}`));
 
   const orderNow = (designId: string) => {
     const item = items.find((i) => i.design.id === designId);
     if (!item) return;
-    selectDesign(item.design);
+    selectDesign(item.design); // resets the order mode ...
+    // Material-only purchase: unstitched fabric is NOT tied to tailoring availability -> skip the serviceability check, go to Checkout.
+    if (cartItemKind(item.design) === 'material') {
+      setMeasurementOption(null);
+      setOrderMode('material'); // ... so set "material only" afterwards
+      navigate('/checkout');
+      return;
+    }
     navigate('/serviceability');
   };
 
@@ -45,48 +57,41 @@ export default function Cart() {
         </View>
       ) : (
         <>
+          <View style={{ borderRadius: 14, backgroundColor: roy(0.05), paddingHorizontal: 14, paddingVertical: 10, marginBottom: 12 }}>
+            <Txt style={{ fontSize: 12, fontWeight: '700', color: C.royal }}>
+              {items.length} item{items.length === 1 ? '' : 's'} · {summary.material} material only · {summary.stitch} with stitching
+            </Txt>
+            <Txt style={{ fontSize: 11, color: ink(0.55), marginTop: 2, lineHeight: 16 }}>One cart for everything. Stitching, measurements and design choices belong to each item separately.</Txt>
+          </View>
           <View style={{ gap: 12 }}>
-            {items.map((item) => (
-              <Pressable key={item.design.id} onPress={() => openMenu(item.design)}>
-              <Card style={{ flexDirection: 'row', gap: 12 }}>
-                <Pressable onPress={() => openMenu(item.design)}>
-                  <DesignThumb design={item.design} style={{ width: 80, height: 80 }} />
-                </Pressable>
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
-                    <Pressable style={{ flex: 1 }} onPress={() => openMenu(item.design)}>
-                      <Txt numberOfLines={1} style={{ fontSize: 14, fontWeight: '600' }}>{item.design.name}</Txt>
-                    </Pressable>
-                    <Pressable onPress={() => removeFromCart(item.design.id)}>
-                      <Trash2 size={15} color={ink(0.3)} />
-                    </Pressable>
-                  </View>
-                  {item.design.isCustom && <Txt numberOfLines={2} style={{ fontSize: 11, color: ink(0.5), marginTop: 2 }}>{item.design.customDetails?.map((d) => d.value).join(' · ')}</Txt>}
-                  {item.design.isCustom && <Txt style={{ fontSize: 11, color: C.royal, fontWeight: '600', marginTop: 2 }}>{t('cartTapToView')}</Txt>}
-                  <Txt style={{ fontSize: 12, color: C.goldDark, fontWeight: '700', marginTop: 2 }}>₹{item.design.price.toLocaleString('en-IN')}</Txt>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 999, borderWidth: 1, borderColor: roy(0.15), paddingHorizontal: 8, paddingVertical: 4 }}>
-                      <Pressable onPress={() => updateQuantity(item.design.id, item.quantity - 1)} style={{ width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' }}>
-                        <Minus size={12} color={ink(0.6)} />
-                      </Pressable>
-                      <Txt style={{ fontSize: 12, fontWeight: '700', width: 16, textAlign: 'center' }}>{item.quantity}</Txt>
-                      <Pressable onPress={() => updateQuantity(item.design.id, item.quantity + 1)} style={{ width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' }}>
-                        <Plus size={12} color={ink(0.6)} />
-                      </Pressable>
-                    </View>
-                    <Pressable onPress={() => orderNow(item.design.id)}>
-                      <Txt style={{ fontSize: 12, fontWeight: '700', color: C.royal }}>{t('cartOrderThis')}</Txt>
-                    </Pressable>
-                  </View>
-                </View>
-              </Card>
-              </Pressable>
-            ))}
+            {items.map((item) => {
+              const d = item.design;
+              return cartItemKind(d) === 'material' ? (
+                <MaterialCartCard
+                  key={d.id}
+                  item={item}
+                  onOpen={() => openDesign(d)}
+                  onEdit={() => (d.materialId ? navigate(`/materials/${d.materialId}`) : openDesign(d))}
+                  onRemove={() => confirmRemove(d)}
+                  onQuantity={(n: number) => updateQuantity(d.id, n)}
+                  onOrder={(blocked: boolean) => (blocked ? Alert.alert('Material not available', 'Please check this material’s availability or reduce the quantity before ordering.') : orderNow(d.id))}
+                />
+              ) : (
+                <StitchCartCard
+                  key={d.id}
+                  item={item}
+                  onOpen={() => openMenu(d)}
+                  onEdit={() => editCustomisation(d)}
+                  onRemove={() => confirmRemove(d)}
+                  onOrder={() => orderNow(d.id)}
+                />
+              );
+            })}
           </View>
           <Txt style={{ fontSize: 11, color: ink(0.4), textAlign: 'center', marginTop: 14 }}>{x('holdHint')}</Txt>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 20, paddingHorizontal: 4 }}>
             <Txt style={{ fontSize: 14, color: ink(0.6) }}>{t('cartSubtotal')}</Txt>
-            <Txt display style={{ fontSize: 18, fontWeight: '600' }}>₹{cartTotal.toLocaleString('en-IN')}</Txt>
+            <Txt display style={{ fontSize: 18, fontWeight: '600' }}>₹{summary.total.toLocaleString('en-IN')}</Txt>
           </View>
         </>
       )}

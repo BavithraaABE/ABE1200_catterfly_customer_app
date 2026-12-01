@@ -1,7 +1,9 @@
 // LOCATION: src/contexts/LanguageContext.tsx   (REPLACE the existing file)
+// CHANGE: added tx() / useTx() + translatePhrase() so ALL on-screen text (not only t('key') text) switches to Tamil.
 import { createContext, useContext, useState, useEffect, useMemo } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { ReactNode } from 'react';
+import { PATTERNS_TA, PHRASES_TA } from './phrasesTa';
 
 /**
  * ---------------------------------------------------------------------------
@@ -1067,10 +1069,83 @@ const translations = {
 
 export type TranslationKey = keyof typeof translations['en'];
 
+/* ---------------------------------------------------------------------------
+ * Phrase translation (for text written directly in screens)
+ * ---------------------------------------------------------------------------
+ * Many screens contain English text directly in the JSX (e.g. "Shop Materials").
+ * Instead of editing every screen, <Txt> / <Field> call translatePhrase() on the
+ * text they are about to draw. English is looked up in ./phrasesTa.ts and the
+ * Tamil is shown when the language is Tamil; unknown text (names, numbers) is
+ * left exactly as it is.
+ */
+const normalizePhrase = (s: string) => s.replace(/\s+/g, ' ').trim();
+
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const COMPILED_PATTERNS = PATTERNS_TA.map(([en, ta]) => {
+  const names: string[] = [];
+  const source = en
+    .split(/\{(\w+)\}/)
+    .map((part, i) => {
+      if (i % 2 === 1) {
+        names.push(part);
+        return '(.+?)';
+      }
+      return escapeRegExp(part);
+    })
+    .join('');
+  return { re: new RegExp(`^${source}$`), names, ta };
+});
+
+const phraseCache = new Map<string, string>();
+
+function lookupTamil(text: string, depth = 0): string | undefined {
+  const exact = PHRASES_TA[text];
+  if (exact !== undefined) return exact;
+  for (const { re, names, ta } of COMPILED_PATTERNS) {
+    const m = re.exec(text);
+    if (!m) continue;
+    return ta.replace(/\{(\w+)\}/g, (_, name) => {
+      const raw = m[names.indexOf(name) + 1] ?? '';
+      // values such as a garment or tier name can be translated too
+      return depth < 2 ? lookupTamil(normalizePhrase(raw), depth + 1) ?? raw : raw;
+    });
+  }
+  return undefined;
+}
+
+/** Translate one piece of on-screen text. Returns the input unchanged when there is no translation. */
+export function translatePhrase(text: string, language: LanguageCode): string {
+  if (language === 'en' || !text) return text;
+  const cached = phraseCache.get(text);
+  if (cached !== undefined) return cached;
+
+  const lead = text.match(/^\s*/)?.[0] ?? '';
+  const trail = text.match(/\s*$/)?.[0] ?? '';
+  const core = normalizePhrase(text);
+  let out = text;
+  if (core) {
+    const ta = lookupTamil(core);
+    if (ta !== undefined) {
+      let result = ta;
+      // keep an intentional line break (e.g. "Boat\nNeck") when the Tamil has more than one word
+      if (/\n/.test(text.trim()) && result.includes(' ')) result = result.replace(' ', '\n');
+      out = lead + result + trail;
+    }
+  }
+  if (phraseCache.size > 3000) phraseCache.clear();
+  phraseCache.set(text, out);
+  return out;
+}
+
+export const hasTamilScript = (s: string) => /[஀-௿]/.test(s);
+
 interface LanguageContextValue {
   language: LanguageCode;
   setLanguage: (code: LanguageCode) => void;
   t: (key: TranslationKey, params?: Record<string, string | number>) => string;
+  /** Translate text that is written directly in a screen (looked up in phrasesTa.ts). */
+  tx: (text: string) => string;
 }
 
 const LanguageContext = createContext<LanguageContextValue | undefined>(undefined);
@@ -1106,7 +1181,9 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     };
   }, [language]);
 
-  const value = useMemo(() => ({ language, setLanguage, t }), [language, t]);
+  const tx = useMemo(() => (text: string) => translatePhrase(text, language), [language]);
+
+  const value = useMemo(() => ({ language, setLanguage, t, tx }), [language, t, tx]);
 
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
 }
@@ -1115,4 +1192,13 @@ export function useLanguage() {
   const ctx = useContext(LanguageContext);
   if (!ctx) throw new Error('useLanguage must be used within a LanguageProvider');
   return ctx;
+}
+
+/**
+ * Safe version used by shared UI (Txt, Field): works even outside the provider
+ * and returns the current language plus a text translator.
+ */
+export function useTx(): { language: LanguageCode; tx: (text: string) => string } {
+  const ctx = useContext(LanguageContext);
+  return ctx ? { language: ctx.language, tx: ctx.tx } : { language: 'en', tx: (x: string) => x };
 }

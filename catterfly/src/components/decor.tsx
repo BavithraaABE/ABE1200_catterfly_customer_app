@@ -1,6 +1,10 @@
+// LOCATION: src/components/decor.tsx   (REPLACE the existing file)
+// CHANGE: added RoyalButterfly, ButterflyScatter, HOME_BUTTERFLIES, DESIGNS_BUTTERFLIES and ButterflyDivider (all existing exports kept).
 /** Shared decorative SVG bits (butterflies, diamonds, sparkles, hanger, flourish). */
 import React from 'react';
+import { View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle, Defs, Ellipse, G, Line, LinearGradient as SvgGradient, Path, Stop } from 'react-native-svg';
+import { Drift, Flap } from '../ui';
 
 export function WingButterfly({ width = 30, color = '#F4C77A' }: { width?: number; color?: string }) {
   return (
@@ -118,5 +122,121 @@ export function HueButterfly({ hue }: { hue: number }) {
       <Path d="M21 18 C 29 18, 36 24, 32 29 C 28 32, 23 27, 21 22 Z" fill={`url(#${id})`} opacity={0.8} />
       <Circle cx="31" cy="12" r="1.1" fill="#fff8e7" opacity={0.7} />
     </Svg>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Royal butterflies — gold / purple / blush, used all over Home & Designs */
+/* ------------------------------------------------------------------ */
+export type ButterflyTone = 'gold' | 'purple' | 'blush';
+
+const TONES: Record<ButterflyTone, { a: string; b: string; c: string; body: string }> = {
+  gold: { a: '#f6e2b3', b: '#d4a661', c: '#a97c3f', body: '#7a5427' },
+  purple: { a: '#b07ac2', b: '#5a1868', c: '#3b0a45', body: '#260530' },
+  blush: { a: '#f3c2d3', b: '#d98aa4', c: '#b8577a', body: '#6e2a45' },
+};
+
+let butterflySeq = 0;
+
+/** Detailed butterfly: gradient fore/hind wings, veins, spots, antennae. */
+export function RoyalButterfly({ size = 34, tone = 'gold', opacity = 1 }: { size?: number; tone?: ButterflyTone; opacity?: number }) {
+  const t = TONES[tone];
+  const id = React.useRef(`rb${butterflySeq++}`).current;
+  return (
+    <Svg width={size} height={size * 0.82} viewBox="0 0 60 49" opacity={opacity}>
+      <Defs>
+        <SvgGradient id={id} x1="0%" y1="0%" x2="100%" y2="100%">
+          <Stop offset="0%" stopColor={t.a} />
+          <Stop offset="55%" stopColor={t.b} />
+          <Stop offset="100%" stopColor={t.c} />
+        </SvgGradient>
+      </Defs>
+      {/* upper wings */}
+      <Path d="M30 22 C 24 6, 6 -2, 2 12 C -1 22, 14 30, 30 26 Z" fill={`url(#${id})`} />
+      <Path d="M30 22 C 36 6, 54 -2, 58 12 C 61 22, 46 30, 30 26 Z" fill={`url(#${id})`} />
+      {/* lower wings */}
+      <Path d="M30 26 C 18 28, 6 34, 11 43 C 16 50, 27 41, 30 29 Z" fill={`url(#${id})`} opacity={0.88} />
+      <Path d="M30 26 C 42 28, 54 34, 49 43 C 44 50, 33 41, 30 29 Z" fill={`url(#${id})`} opacity={0.88} />
+      {/* veins + spots */}
+      <Path d="M29 23 C 21 17, 13 14, 7 14 M29 24 C 21 22, 14 22, 6 21" stroke="#fff" strokeWidth={0.7} strokeOpacity={0.55} fill="none" />
+      <Path d="M31 23 C 39 17, 47 14, 53 14 M31 24 C 39 22, 46 22, 54 21" stroke="#fff" strokeWidth={0.7} strokeOpacity={0.55} fill="none" />
+      <Circle cx="12" cy="17" r="2.2" fill="#fff" opacity={0.6} />
+      <Circle cx="48" cy="17" r="2.2" fill="#fff" opacity={0.6} />
+      <Circle cx="17" cy="37" r="1.6" fill="#fff" opacity={0.5} />
+      <Circle cx="43" cy="37" r="1.6" fill="#fff" opacity={0.5} />
+      {/* body + antennae */}
+      <Ellipse cx="30" cy="27" rx="1.7" ry="9" fill={t.body} />
+      <Circle cx="30" cy="17.5" r="2" fill={t.body} />
+      <Path d="M29.2 16.5 C 27 10, 24 7, 21 6 M30.8 16.5 C 33 10, 36 7, 39 6" stroke={t.body} strokeWidth={0.9} fill="none" strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+export interface ButterflySpot {
+  /** absolute position: numbers = px, strings = % of the parent */
+  top?: number | string;
+  left?: number | string;
+  right?: number | string;
+  bottom?: number | string;
+  size?: number;
+  tone?: ButterflyTone;
+  /** static tilt in degrees */
+  tilt?: number;
+  opacity?: number;
+  /** animation phase offset (ms) */
+  delay?: number;
+}
+
+/** Fluttering, gently drifting butterflies laid over/under a screen. Never intercepts touches. */
+export function ButterflyScatter({ items, style }: { items: ButterflySpot[]; style?: StyleProp<ViewStyle> }) {
+  return (
+    <View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, style]}>
+      {items.map((b, i) => (
+        <View key={i} style={{ position: 'absolute', top: b.top as any, left: b.left as any, right: b.right as any, bottom: b.bottom as any, opacity: b.opacity ?? 0.85 }}>
+          <Drift
+            duration={7000 + (i % 4) * 1500}
+            delay={b.delay ?? i * 450}
+            path={[[0, 0, b.tilt ?? 0], [6, -9, (b.tilt ?? 0) + 8], [-4, -4, (b.tilt ?? 0) - 6], [0, 0, b.tilt ?? 0]]}
+          >
+            <Flap duration={900 + (i % 3) * 250} min={0.6}>
+              <RoyalButterfly size={b.size ?? 28} tone={b.tone ?? 'gold'} />
+            </Flap>
+          </Drift>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** Butterflies scattered all around the Home page (positions are % of the scrolling content). */
+export const HOME_BUTTERFLIES: ButterflySpot[] = [
+  { top: '1.2%', right: 70, size: 22, tone: 'gold', tilt: 14 },
+  { top: '9%', left: 6, size: 26, tone: 'blush', tilt: -18 },
+  { top: '15%', right: 8, size: 34, tone: 'purple', tilt: 20 },
+  { top: '27%', left: 2, size: 30, tone: 'gold', tilt: -10 },
+  { top: '36%', right: 4, size: 24, tone: 'blush', tilt: 24 },
+  { top: '46%', left: 8, size: 36, tone: 'purple', tilt: -22 },
+  { top: '55%', right: 12, size: 28, tone: 'gold', tilt: 12 },
+  { top: '65%', left: 3, size: 24, tone: 'blush', tilt: -14 },
+  { top: '74%', right: 2, size: 38, tone: 'gold', tilt: 18 },
+  { top: '84%', left: 10, size: 30, tone: 'purple', tilt: -8 },
+  { top: '92%', right: 22, size: 26, tone: 'blush', tilt: 16 },
+  { top: '96%', left: '40%', size: 22, tone: 'gold', tilt: -12 },
+];
+
+/** Butterflies for the Designs page header / hero zone. */
+export const DESIGNS_BUTTERFLIES: ButterflySpot[] = [
+  { top: 6, right: 128, size: 20, tone: 'gold', tilt: 16 },
+  { top: 34, right: 66, size: 15, tone: 'blush', tilt: -12 },
+];
+
+/** Gold hairline with a butterfly in the middle — section divider. */
+export function ButterflyDivider({ tone = 'gold', width = '100%' }: { tone?: ButterflyTone; width?: number | string }) {
+  return (
+    <View style={{ width: width as any, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+      <View style={{ flex: 1, height: 1, backgroundColor: 'rgba(212,166,97,0.55)' }} />
+      <RoyalButterfly size={24} tone={tone} />
+      <View style={{ flex: 1, height: 1, backgroundColor: 'rgba(212,166,97,0.55)' }} />
+    </View>
   );
 }

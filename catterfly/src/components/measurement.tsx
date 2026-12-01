@@ -1,10 +1,11 @@
+// LOCATION: src/components/measurement.tsx   (REPLACE the existing file)
 import React, { useEffect, useId, useMemo, useState } from 'react';
 import { Image, Pressable, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import Svg, { Circle, Defs, Ellipse, G, LinearGradient as SvgGradient, Path, Stop, Text as SvgText } from 'react-native-svg';
 import { ChevronRight, Info, Ruler, X } from 'lucide-react-native';
-import { garmentInfo, standardSizeChart, type GarmentFieldDef } from '../data/measurementFields';
+import { GARMENT_ORDER, garmentInfo, standardSizeChart, type GarmentFieldDef } from '../data/measurementFields';
 import { diagramPoints, diagramViewBox, easeNote, extraReferences, measurementTips, pointInstructions, type Side } from '../data/measurementGuideExtras';
 import type { GarmentType } from '../types';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -99,6 +100,27 @@ export function GarmentBodyDiagram({
               <Path d="M100,86 L100,168" fill="none" stroke={G_STROKE} strokeWidth="0.7" opacity={0.3} strokeDasharray="1.5 2.5" />
               <Circle cx="100" cy="98" r="1.1" fill={G_STROKE} opacity={0.5} />
               <Circle cx="100" cy="118" r="1.1" fill={G_STROKE} opacity={0.5} />
+            </>
+          )}
+        </G>
+      )}
+
+      {garment === 'top' && (
+        <G>
+          <Ellipse cx="100" cy="26" rx="12.5" ry="15.5" fill={fill} stroke={G_STROKE} strokeWidth="1.5" />
+          <Path d={HEAD} fill={fill} stroke={G_STROKE} strokeWidth="1.5" />
+          <Path d={CHUDI_BODICE} fill={fill} stroke={G_STROKE} strokeWidth="1.7" strokeLinejoin="round" />
+          {side === 'front' ? (
+            <>
+              <Path d="M89,53 C94,59 106,59 111,53" fill="none" stroke={G_STROKE} strokeWidth="1.1" opacity={0.55} />
+              <Path d="M100,58 L100,248" fill="none" stroke={G_STROKE} strokeWidth="0.6" opacity={0.22} strokeDasharray="1.5 2.5" />
+              <Path d="M84,74 C80,92 80,112 84,134" fill="none" stroke={G_STROKE} strokeWidth="0.7" opacity={0.3} />
+              <Path d="M116,74 C120,92 120,112 116,134" fill="none" stroke={G_STROKE} strokeWidth="0.7" opacity={0.3} />
+            </>
+          ) : (
+            <>
+              <Path d="M100,58 C93,66 93,78 100,86 C107,78 107,66 100,58 Z" fill="#FDF6EC" stroke={G_STROKE} strokeWidth="1" opacity={0.85} />
+              <Path d="M100,86 L100,248" fill="none" stroke={G_STROKE} strokeWidth="0.6" opacity={0.22} strokeDasharray="1.5 2.5" />
             </>
           )}
         </G>
@@ -257,7 +279,7 @@ export function GarmentTypeSelect({
   onSelect: (g: GarmentType) => void;
   fieldsByGarment: Record<GarmentType, GarmentFieldDef[]>;
 }) {
-  const ORDER: GarmentType[] = ['blouse', 'pant', 'chudi'];
+  const ORDER: GarmentType[] = GARMENT_ORDER;
   return (
     <View>
       <Txt style={{ fontSize: 11, letterSpacing: 2.2, textTransform: 'uppercase', color: C.goldDark, fontWeight: '600' }}>Self Measurement</Txt>
@@ -402,7 +424,7 @@ export function MeasurementGuideModal({
       )}
 
       <View style={{ marginTop: 12, borderRadius: 16, backgroundColor: 'rgba(253,246,236,0.6)', borderWidth: 1, borderColor: gld(0.2), paddingVertical: 16, alignItems: 'center' }}>
-        <GarmentBodyDiagram garment={garment} side={side} fields={fields} activePoint={activePoint} onPointTap={setActivePoint} width={garment === 'blouse' ? 170 : 130} />
+        <GarmentBodyDiagram garment={garment} side={side} fields={fields} activePoint={activePoint} onPointTap={setActivePoint} width={garment === 'blouse' ? 170 : garment === 'top' ? 150 : 130} />
       </View>
       <Txt style={{ fontSize: 11, textAlign: 'center', color: ink(0.4), marginTop: 8 }}>Tap a number on the figure to jump to that measurement</Txt>
 
