@@ -1,6 +1,7 @@
 // LOCATION: src/pages/PrivacySettings.tsx   (REPLACE the existing file)
+// CHANGE (Privacy Centre): a Privacy Centre card at the top; "Delete account" now opens the account deletion request screen (it used to link back to Settings).
 import React, { useState } from 'react';
-import { Download, Eye, Mail, Ruler, Share2, ShieldCheck, Sparkles, Trash2 } from 'lucide-react-native';
+import { Download, Eye, Lock, Mail, Ruler, Share2, ShieldCheck, Sparkles, Trash2 } from 'lucide-react-native';
 import { Linking, Pressable, Share, View } from 'react-native';
 import { Page } from '../components/layout';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -83,6 +84,18 @@ export default function PrivacySettings() {
     <Page title={t('privacySettings')} contentStyle={{ paddingHorizontal: 20, paddingTop: 6, paddingBottom: 40 }}>
       <Txt style={{ fontSize: 12, color: ink(0.5), lineHeight: 18, marginBottom: 20 }}>{t('privacySettingsSubtitle')}</Txt>
 
+      <Card style={{ padding: 6, marginBottom: 14 }}>
+        <Pressable onPress={() => navigate('/privacy-centre')} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 14 }}>
+          <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: gld(0.12), alignItems: 'center', justifyContent: 'center' }}>
+            <Lock size={15} color={C.goldDark} strokeWidth={1.5} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Txt style={{ fontSize: 14, fontWeight: '600' }}>Privacy Centre</Txt>
+            <Txt style={{ fontSize: 12, color: ink(0.45), marginTop: 2 }}>Consent choices, data requests, complaints and history</Txt>
+          </View>
+        </Pressable>
+      </Card>
+
       <Card style={{ padding: 6 }}>
         <ToggleRow icon={Eye} label={t('profileVisibility')} description={t('profileVisibilityDesc')} checked={profileVisible} onChange={() => setProfileVisible((v) => !v)} />
         <ToggleRow icon={Ruler} label={t('measurementDataVisibility')} description={t('measurementDataVisibilityDesc')} checked={measurementVisible} onChange={() => setMeasurementVisible((v) => !v)} />
@@ -110,7 +123,7 @@ export default function PrivacySettings() {
       </Card>
 
       <Card style={{ padding: 6, marginTop: 14 }}>
-        <Pressable onPress={() => navigate('/settings')} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 14 }}>
+        <Pressable onPress={() => navigate('/privacy-centre/delete-account')} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 14 }}>
           <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(184,87,122,0.12)', alignItems: 'center', justifyContent: 'center' }}>
             <Trash2 size={15} color={C.blush} strokeWidth={1.5} />
           </View>

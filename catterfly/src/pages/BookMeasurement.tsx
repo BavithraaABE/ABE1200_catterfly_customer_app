@@ -4,6 +4,8 @@
 //         the dates / time slots were not real availability. Now only AVAILABLE dates (inside a 30-day window) and AVAILABLE
 //         time slots are selectable — past dates, past slots today, and slots the customer already holds are disabled, and the
 //         list can come from the Representative/Admin API (AVAILABILITY_API_URL below). Booking is also blocked without a Customer ID.
+// CHANGE (legal): a separate Safety Acknowledgement (10 individual, unticked checkboxes) must be completed before the visit request is
+//         submitted; it is stored with the booking (customer ID, visit request ID, each status + time, wording/Terms version).
 // CHANGE: Representative booking is blocked here too, whichever screen the customer came from (drawer, appointments sheet,
 //         checkout, preferences…). Not checked -> location check first. Unsupported PIN / no NDA -> the "unavailable" message with
 //         Self Measurement + Video Call only. The visit address PIN must also be supported (validated silently — no Check Availability button on this page).
@@ -21,6 +23,7 @@ import { useUser } from '../contexts/UserContext';
 import { usePayment } from '../contexts/PaymentContext'; // NEW (payment)
 import { useLanguage } from '../contexts/LanguageContext';
 import { useNavigate } from '../nav/router';
+import { VisitSafetyAcknowledgement, useVisitSafetyAck } from '../components/VisitSafetyAcknowledgement'; // NEW (legal)
 import { C, fontFor, ink, roy, shadow } from '../theme';
 import { Button, Txt } from '../ui';
 
@@ -105,6 +108,7 @@ export default function BookMeasurement() {
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
+  const safetyAck = useVisitSafetyAck(); // NEW (legal)
   const [remoteAvail, setRemoteAvail] = useState<Record<string, string[]> | null>(null); // null = no API -> built-in slots
 
   const lastBookable = useMemo(() => {
@@ -156,7 +160,7 @@ export default function BookMeasurement() {
   const address = addressForm.fullAddress;
   // the visit address must be complete, pass the serviceability check AND be in an area with a Representative (NDA agreed)
   const visitPinOk = isRepresentativePin(addressForm.fields.pincode);
-  const canConfirm = !!user.customerId && representativeAvailable && visitPinOk && clientName.trim().length >= 2 && addressForm.canSubmit && !!selectedDate && !!selectedSlot && availableSlots.includes(selectedSlot);
+  const canConfirm = !!user.customerId && representativeAvailable && visitPinOk && clientName.trim().length >= 2 && addressForm.canSubmit && !!selectedDate && !!selectedSlot && availableSlots.includes(selectedSlot) && safetyAck.allAccepted;
   const monthCells = useMemo(() => buildMonthGrid(visibleMonth), [visibleMonth]);
   const monthLabel = visibleMonth.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
   const formattedSelectedDate = selectedDate ? selectedDate.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) : null;
@@ -172,6 +176,7 @@ export default function BookMeasurement() {
       timeSlot: selectedSlot,
       address: addressForm.fullAddress,
       pincode: addressForm.fields.pincode,
+      safetyAcknowledgement: safetyAck.buildRecord(user.customerId), // NEW (legal): status + time of every statement, versions
       addressDetails: {
         doorNo: addressForm.fields.doorNo.trim(),
         building: addressForm.fields.building.trim(),
@@ -351,6 +356,9 @@ export default function BookMeasurement() {
           </View>
         </View>
       )}
+
+      {/* NEW (legal): mandatory safety acknowledgement — separate, individual, unticked checkboxes */}
+      <VisitSafetyAcknowledgement ack={safetyAck} showError={touched} />
 
       {/* NEW (payment): fee + payment method, right above the Pay button */}
       <AppointmentFeeCard fee={fee} needsApproval />

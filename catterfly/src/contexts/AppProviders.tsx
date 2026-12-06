@@ -1,4 +1,5 @@
 // LOCATION: src/contexts/AppProviders.tsx   (REPLACE the existing file)
+// CHANGE: NEW PrivacyProvider (Privacy Centre: consent ledger + privacy requests) sits right after ReferralProvider. Nothing else changed.
 // CHANGE (criterion 20 · Admin pricing): NEW AdminConfigProvider (live Admin charges) sits right after TailoringCapacityProvider. Nothing else changed.
 // CHANGE: NEW TailoringCapacityProvider (live Admin tailoring capacity + delivery timelines, separate from material stock).
 // EARLIER: NEW DesignStudioProvider (after CartProvider).
@@ -24,6 +25,7 @@ import { PaymentsHubProvider } from './PaymentsHubContext'; // NEW: saved method
 import { OffersProvider } from './OffersContext';
 import { RewardsProvider } from './RewardsContext'; // membership rules + reward-point redemptions (MOVED UP: used by Referral)
 import { ReferralProvider } from './ReferralContext'; // Invite Friends / Refer & Earn
+import { PrivacyProvider } from './PrivacyContext'; // NEW: Privacy Centre (consents, data requests, grievances)
 import { SubscriptionProvider } from './SubscriptionContext';
 import { MembershipPlanProvider } from './MembershipPlanContext'; // NEW: CATTERFLY Essentials / Signature
 import { NotificationProvider } from './NotificationContext';
@@ -56,6 +58,7 @@ const providers = [
   OffersProvider,
   RewardsProvider, // must sit inside AuthProvider; used by lib/membership.ts (useMembership) and ReferralProvider
   ReferralProvider, // needs Auth, User, Order, Notification and Rewards
+  PrivacyProvider, // NEW: needs Auth, User and Notification
   SubscriptionProvider,
   DeliveryProvider,
 ];

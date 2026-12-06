@@ -1,9 +1,10 @@
 // LOCATION: src/pages/Profile.tsx   (REPLACE the existing file)
+// CHANGE (Privacy Centre): NEW menu row "Privacy Centre" (ACCOUNT & SUPPORT) -> /privacy-centre. Nothing else changed.
 // CHANGE: NEW menu row "My Membership" (CATTERFLY Essentials / Signature) → /my-membership, with a live plan chip. Nothing else changed.
 // EARLIER: the "Payments" row opens /payments. Added the CATTERFLY Membership entry + level chip (opens /membership).
 import React, { useState } from 'react';
 import * as ImagePicker from 'expo-image-picker';
-import { Award, ChevronRight, Camera, CreditCard, Crown, Gift, Heart, Info, LifeBuoy, LogOut, MapPin, Settings, ShoppingBag, Sparkles, Tag, UserRound, X } from 'lucide-react-native';
+import { Award, ChevronRight, Camera, CreditCard, Crown, Gift, Heart, Info, LifeBuoy, Lock, LogOut, MapPin, Settings, ShoppingBag, Sparkles, Tag, UserRound, X } from 'lucide-react-native';
 import { Alert, Image, Pressable, View } from 'react-native';
 import { AppShell } from '../components/layout';
 import { OrnamentRule } from '../components/decor';
@@ -46,6 +47,7 @@ const groups: MenuGroup[] = [
       { icon: MapPin, label: 'Manage Account and Addresses', to: '/my-account' },
       { icon: LifeBuoy, label: 'Help Centre', to: '/help-support' },
       { icon: Settings, label: 'Settings', to: '/settings' },
+      { icon: Lock, label: 'Privacy Centre', to: '/privacy-centre' },
       { icon: Info, label: 'Legal and Policies', to: '/legal-policies' },
     ],
   },

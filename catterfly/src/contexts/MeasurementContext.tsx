@@ -15,6 +15,7 @@ import type { GarmentType, Measurement, MeasurementVersion } from '../types';
 import { useNotifications } from './NotificationContext';
 import { useUser } from './UserContext';
 import { isAssistedSource } from '../lib/measurementSource';
+import type { SafetyAckRecord } from '../data/legalPolicies';
 
 /** Every doorstep (in-person) appointment is reviewed by the admin: pending -> approved | rejected. */
 export type BookingStatus = 'pending' | 'approved' | 'rejected';
@@ -76,11 +77,16 @@ export interface Booking {
   contactNumber?: string;
   /** Stable customer account ID passed to the Representative App. */
   customerId?: string;
+  /** In-person visits only: the customer's individual safety acknowledgements (statuses, versions, timestamps) — sent to admin / Representative app. */
+  safetyAcknowledgement?: SafetyAckRecord;
   createdAt: number;
 }
 
 // What callers pass in — id/createdAt/status are generated internally
-export type BookingInput = Omit<Booking, 'id' | 'createdAt' | 'status' | 'rejectionReason' | 'reviewedAt' | 'ticketId' | 'preferredDate' | 'preferredSlot' | 'scheduledDate' | 'scheduledSlot' | 'meetingLink'>;
+export type BookingInput = Omit<Booking, 'safetyAcknowledgement' | 'id' | 'createdAt' | 'status' | 'rejectionReason' | 'reviewedAt' | 'ticketId' | 'preferredDate' | 'preferredSlot' | 'scheduledDate' | 'scheduledSlot' | 'meetingLink'> & {
+  /** visitRequestId is filled in here with the new booking id */
+  safetyAcknowledgement?: Omit<SafetyAckRecord, 'visitRequestId'>;
+};
 
 interface MeasurementState {
   savedMeasurements: Measurement[];
@@ -227,9 +233,11 @@ export function MeasurementProvider({ children }: { children: ReactNode }) {
 
   const bookAppointment = (b: BookingInput): string => {
     const isVideo = b.mode === 'video';
+    const bookingId = `b${Date.now()}`;
     const newBooking: Booking = {
       ...b,
-      id: `b${Date.now()}`,
+      id: bookingId,
+      safetyAcknowledgement: b.safetyAcknowledgement ? { ...b.safetyAcknowledgement, visitRequestId: bookingId } : undefined,
       // video requests get a support ticket ID and keep the customer's preferred slot
       ticketId: isVideo ? makeTicketId(bookingsRef.current) : undefined,
       preferredDate: isVideo ? b.date : undefined,

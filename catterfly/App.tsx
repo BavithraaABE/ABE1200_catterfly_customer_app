@@ -1,4 +1,6 @@
 // LOCATION: App.tsx   (project root, next to src/ — REPLACE the existing file)
+// CHANGE (NEW): /faqs route (FAQ screen — short answers with links to the controlling policy).
+// CHANGE (NEW): Privacy Centre routes — /privacy-centre, /privacy-centre/consents, /data-request, /delete-account, /requests, /requests/:id, /grievance, /history, /contact.
 // CHANGE (fix): registered the missing routes /rewards-coupons, /legal-policies and /legal/:slug. Profile > "Rewards and Coupons" / "Legal and Policies" and
 //         Settings > policies navigated to them but they were never registered, so tapping did nothing.
 // CHANGE: Shop & Stitch flows (/customize/chudi, /kurti, /blouse) are wrapped in withTailoringGate -> tailoring availability is shown
@@ -81,6 +83,7 @@ import HelpSupport from './src/pages/HelpSupport';
 import RewardsCoupons from './src/pages/RewardsCoupons'; // FIX: Rewards and Coupons
 import LegalPolicies from './src/pages/LegalPolicies'; // FIX: Legal and Policies list
 import LegalPolicy from './src/pages/LegalPolicy'; // FIX: single policy page
+import Faqs from './src/pages/Faqs'; // NEW: FAQs
 import CustomKurtiFlow from './src/pages/customize/CustomKurtiFlow';
 import CustomBlouseFlow from './src/pages/customize/CustomBlouseFlow';
 import CustomChudiFlow from './src/pages/customize/CustomChudiFlow'; // NEW: Chudi Made-to-Measure flow
@@ -92,6 +95,14 @@ import Credits from './src/pages/payments/Credits';
 import PaymentHistory from './src/pages/payments/PaymentHistory';
 import TransactionDetail from './src/pages/payments/TransactionDetail';
 import RefundDetails from './src/pages/payments/RefundDetails';
+import PrivacyCentre from './src/pages/privacy/PrivacyCentre'; // NEW: Privacy Centre
+import ConsentDashboard from './src/pages/privacy/ConsentDashboard';
+import DataRequest from './src/pages/privacy/DataRequest';
+import DeleteAccount from './src/pages/privacy/DeleteAccount';
+import { RequestList, RequestDetail } from './src/pages/privacy/Requests';
+import Grievance from './src/pages/privacy/Grievance';
+import PolicyHistory from './src/pages/privacy/PolicyHistory';
+import PrivacyContact from './src/pages/privacy/PrivacyContact';
 
 // NEW: created once (stable component identity) — each shows tailoring availability first
 const GatedKurtiFlow = withTailoringGate(CustomKurtiFlow, 'kurti');
@@ -162,6 +173,16 @@ const routes: AppRoute[] = [
   { path: '/settings', component: SettingsPage },
   { path: '/change-password', component: ChangePassword },
   { path: '/privacy-settings', component: PrivacySettings },
+  // NEW: Privacy Centre
+  { path: '/privacy-centre', component: PrivacyCentre },
+  { path: '/privacy-centre/consents', component: ConsentDashboard },
+  { path: '/privacy-centre/data-request', component: DataRequest },
+  { path: '/privacy-centre/delete-account', component: DeleteAccount },
+  { path: '/privacy-centre/requests', component: RequestList },
+  { path: '/privacy-centre/requests/:id', component: RequestDetail },
+  { path: '/privacy-centre/grievance', component: Grievance },
+  { path: '/privacy-centre/history', component: PolicyHistory },
+  { path: '/privacy-centre/contact', component: PrivacyContact },
   { path: '/addresses', component: Addresses },
   { path: '/delivery-confirmation/:id', component: DeliveryConfirmation },
   { path: '/about', component: About },
@@ -169,6 +190,7 @@ const routes: AppRoute[] = [
   { path: '/rewards-coupons', component: RewardsCoupons }, // FIX
   { path: '/legal-policies', component: LegalPolicies }, // FIX
   { path: '/legal/:slug', component: LegalPolicy }, // FIX
+  { path: '/faqs', component: Faqs }, // NEW
 ];
 
 function SessionGuard() {

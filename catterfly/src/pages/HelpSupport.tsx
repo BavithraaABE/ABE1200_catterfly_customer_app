@@ -40,7 +40,7 @@ const CATEGORIES: HelpCategory[] = [
   ] },
   { title: 'Payments', icon: CreditCard, faqs: [
     { q: 'Which payment methods are supported?', a: 'Available payment methods are displayed during checkout and in Profile → Payment Methods.' },
-    { q: 'What should I do if payment is deducted but the order is not confirmed?', a: 'Keep the payment reference or transaction ID and contact support. Do not make another payment until the transaction is checked.' },
+    { q: 'What should I do if payment is deducted but the order is not confirmed?', a: 'Keep the payment reference or transaction ID and contact support.' },
   ] },
   { title: 'FAQs', icon: CircleHelp, faqs: [
     { q: 'How can I track my order?', a: 'Open Profile → My Orders and select an order to view its current tracking information.' },

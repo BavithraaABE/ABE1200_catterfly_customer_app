@@ -1,4 +1,6 @@
 // LOCATION: src/pages/Settings.tsx — updated Settings page
+// CHANGE (Privacy Centre): the on-device "promotional photo consent" switch is gone — consent now lives in ONE place, the Privacy Centre, which keeps
+//         an auditable record (wording version, date/time, withdrawal). Added a Privacy Centre row; "Delete account" now opens the deletion request screen.
 // Adds category-level notification preferences and customer-facing legal/policy links.
 // Keeps the existing language, password, privacy and account settings.
 import React, { useEffect, useState } from 'react';
@@ -9,12 +11,11 @@ import { AppShell } from '../components/layout';
 import { OrnamentRule } from '../components/decor';
 import { LANGUAGES, useLanguage, type LanguageCode } from '../contexts/LanguageContext';
 import { useNavigate } from '../nav/router';
-import { useUser } from '../contexts/UserContext';
 import { C, gld, ink, roy, shadow } from '../theme';
 import { Toggle, Txt } from '../ui';
+import { POLICIES, policyRoute } from '../data/legalPolicies';
 
 const PREF_KEY = 'catterfly.notification-preferences.v1';
-const PROMO_CONSENT_KEY = 'catterfly.promotional-photo-consent.v1';
 type NotificationPrefs = { orders: boolean; payments: boolean; offers: boolean; rewards: boolean; delivery: boolean };
 const DEFAULT_PREFS: NotificationPrefs = { orders: true, payments: true, offers: false, rewards: false, delivery: true };
 
@@ -46,30 +47,16 @@ function NavRow({ icon: Icon, label, value, disabled, destructive, onPress }: { 
   );
 }
 
-const POLICIES = [
-  { slug: 'terms-of-use', title: 'Terms of Use', icon: FileText },
-  { slug: 'privacy-policy', title: 'Privacy Policy', icon: ShieldCheck },
-  { slug: 'return-exchange-policy', title: 'Return and Exchange Policy', icon: ShoppingBag },
-  { slug: 'cancellation-policy', title: 'Cancellation Policy', icon: FileText },
-  { slug: 'grievance-redressal', title: 'Grievance Redressal', icon: Scale },
-  { slug: 'privacy-centre', title: 'Privacy Centre', icon: Lock },
-  { slug: 'faqs', title: 'FAQs', icon: HelpCircle },
-  { slug: 'customer-consent-photo-usage', title: 'Customer Consent and Photo Usage Policy', icon: Camera },
-];
-
 export default function Settings() {
   const navigate = useNavigate();
   const { language, setLanguage, t } = useLanguage();
-  const { user } = useUser();
   const [prefs, setPrefs] = useState<NotificationPrefs>(DEFAULT_PREFS);
-  const [promoConsent, setPromoConsent] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
 
   useEffect(() => {
     AsyncStorage.getItem(PREF_KEY).then((raw) => {
       if (raw) setPrefs({ ...DEFAULT_PREFS, ...JSON.parse(raw) });
     }).catch(() => {});
-    AsyncStorage.getItem(PROMO_CONSENT_KEY).then((raw) => setPromoConsent(raw === 'true')).catch(() => {});
   }, []);
 
   const updatePref = (key: keyof NotificationPrefs) => {
@@ -77,12 +64,6 @@ export default function Settings() {
     setPrefs(next);
     AsyncStorage.setItem(PREF_KEY, JSON.stringify(next)).catch(() => {});
     DeviceEventEmitter.emit('catterfly.notification-preferences.changed', next);
-  };
-
-  const updatePromoConsent = (value: boolean) => {
-    setPromoConsent(value);
-    AsyncStorage.setItem(PROMO_CONSENT_KEY, String(value)).catch(() => {});
-    AsyncStorage.setItem('catterfly.promotional-photo-consent.audit.v1', JSON.stringify({ customerId: user.customerId || 'unassigned', accepted: value, policyVersion: 'CATTERFLY-PROMO-PHOTO-v1.0', changedAt: Date.now() })).catch(() => {});
   };
 
   const handleLanguageSelect = (code: LanguageCode) => {
@@ -143,12 +124,13 @@ export default function Settings() {
         <View style={[{ backgroundColor: '#fff', borderRadius: 24, padding: 6 }, shadow(8, C.royalDark, 0.08)]}>
           <Txt style={{ paddingHorizontal: 14, paddingTop: 10, paddingBottom: 4, fontSize: 10, fontWeight: '600', letterSpacing: 1.6, textTransform: 'uppercase', color: gld(0.8) }}>Legal and policies</Txt>
           <Txt style={{ paddingHorizontal: 14, paddingBottom: 8, fontSize: 12, lineHeight: 18, color: ink(0.48) }}>Review CATTERFLY's customer-facing terms, policies and privacy information.</Txt>
-          {POLICIES.map(({ slug, title, icon }) => <NavRow key={slug} icon={icon} label={title} onPress={() => navigate(slug === 'faqs' ? '/help-support' : slug === 'privacy-centre' ? '/privacy-settings' : `/legal/${slug}`)} />)}
+          {POLICIES.map(p => <NavRow key={p.slug} icon={p.icon} label={p.title} onPress={() => navigate(policyRoute(p))} />)}
           <View style={{ marginHorizontal: 12, marginTop: 8, marginBottom: 8, padding: 13, borderRadius: 14, backgroundColor: '#F8F4EC' }}>
-            <Txt style={{ fontSize: 12, fontWeight: '600', color: C.royalDark }}>Promotional photo consent</Txt>
-            <Txt style={{ fontSize: 11, lineHeight: 17, color: ink(0.55), marginTop: 4, marginBottom: 10 }}>This is optional and separate from service-related photo collection. You can withdraw it at any time.</Txt>
-            <Toggle checked={promoConsent} onChange={() => updatePromoConsent(!promoConsent)} label="Allow promotional use of my photos" />
-            <Txt style={{ fontSize: 10, color: ink(0.4), marginTop: 7 }}>Your preference is stored on this device in this app build. For an auditable account-wide record, connect this control to the customer consent API.</Txt>
+            <Txt style={{ fontSize: 12, fontWeight: '600', color: C.royalDark }}>Photo and image consent</Txt>
+            <Txt style={{ fontSize: 11, lineHeight: 17, color: ink(0.55), marginTop: 4, marginBottom: 10 }}>Promotional use and AI development are optional, off unless you turn them on, and separate from service-related photo collection. Manage or withdraw them in the Privacy Centre.</Txt>
+            <Pressable onPress={() => navigate('/privacy-centre/consents')} accessibilityRole="button" style={{ alignSelf: 'flex-start', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: C.gold, backgroundColor: gld(0.1) }}>
+              <Txt style={{ fontSize: 12, fontWeight: '600', color: C.goldDark }}>Manage consent choices</Txt>
+            </Pressable>
           </View>
         </View>
 
@@ -156,11 +138,12 @@ export default function Settings() {
         <View style={[{ backgroundColor: '#fff', borderRadius: 24, padding: 6 }, shadow(8, C.royalDark, 0.08)]}>
           <Txt style={{ paddingHorizontal: 14, paddingTop: 10, paddingBottom: 4, fontSize: 10, fontWeight: '600', letterSpacing: 1.6, textTransform: 'uppercase', color: gld(0.8) }}>{t('privacy')}</Txt>
           <NavRow icon={KeyRound} label={t('changePassword')} onPress={() => navigate('/change-password')} />
+          <NavRow icon={Lock} label="Privacy Centre" onPress={() => navigate('/privacy-centre')} />
           <NavRow icon={ShieldCheck} label={t('privacySettings')} onPress={() => navigate('/privacy-settings')} />
           <View style={{ marginTop: 4, paddingTop: 10, borderTopWidth: 1, borderTopColor: gld(0.1) }}>
             <Txt style={{ paddingHorizontal: 14, paddingTop: 6, paddingBottom: 4, fontSize: 10, fontWeight: '600', letterSpacing: 1.6, textTransform: 'uppercase', color: gld(0.8) }}>{t('account')}</Txt>
             <NavRow icon={User} label={t('appVersion')} value="1.0.0" disabled />
-            <NavRow icon={Trash2} label={t('deleteAccount')} destructive />
+            <NavRow icon={Trash2} label={t('deleteAccount')} destructive onPress={() => navigate('/privacy-centre/delete-account')} />
           </View>
         </View>
 
